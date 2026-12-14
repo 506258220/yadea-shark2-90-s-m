@@ -1,0 +1,27 @@
+name: Yadea preset on upstream 1.1.3
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'Examples/VehiclePresets/yadea.shark2-6.cwprofile'
+      - 'Tools/YadeaPresetSmoke.swift'
+      - '.github/workflows/yadea-preset.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compile original preset engine and compare protocol bytes
+        run: |
+          cd "$RUNNER_TEMP"
+          git -C "$GITHUB_WORKSPACE" archive 75d6b348406041adefd43aeea2d4b73543571dc9 App Sources | tar -xf -
+          swiftc -swift-version 5 Sources/TDSCarKitCore/{Binary,Localization}.swift \
+            App/{TailingSocket,TailingProtocol,TailingDisplayProfile,Zeeho62MediaSize,NinebotUDPSocket,VehiclePreset,DeclaredJPEGProtocol}.swift \
+            "$GITHUB_WORKSPACE/App/YadeaProtocol.swift" "$GITHUB_WORKSPACE/Tools/YadeaPresetSmoke.swift" -o verify
+          ./verify "$GITHUB_WORKSPACE/Examples/VehiclePresets/yadea.shark2-6.cwprofile"
