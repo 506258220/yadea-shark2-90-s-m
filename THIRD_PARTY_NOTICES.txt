@@ -169,3 +169,15 @@ CLIENT_INFO fields) were cross-checked against zanderp/open-cfmoto
 (https://github.com/zanderp/open-cfmoto, AGPL-3.0-or-later). Implemented
 independently on CarWithin's existing PxcConnection / CfmotoOutput (iOS) and
 TailingConnection (Android) stacks; subject to real-vehicle verification.
+Yadea 5/6/7-inch TFT instrument projection (experimental)
+---------------------------------------------------------
+Wire framing, control handshake (TCP 8888), fragmented JPEG datagrams (UDP 8889)
+and AP credential derivation (YD...ICM / Yadea@...) adapt HyperCar's Yadea
+implementation (YadeaWire.kt, YadeaTransport.kt, YadeaAp.kt):
+https://github.com/fw867/hypercar
+https://github.com/ghhccghk/hypercar
+Upstream is licensed GPL-3.0 (full text preserved in LICENSES/GPL-3.0.txt).
+App/YadeaProtocol.swift, App/YadeaConnection.swift and App/YadeaOutput.swift are
+a native Swift implementation under GPL-3.0-or-later, combined into CarWithin
+under AGPL-3.0-only per GPLv3 section 13. Real-vehicle iOS verification is still
+pending for each Yadea dashboard model and firmware version.

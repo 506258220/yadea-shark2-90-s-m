@@ -64,6 +64,12 @@ def without_localization(text):
 
 for name in manifest['shared_original_files']:
     shared_text = (root / 'App' / name).read_text(encoding='utf-8')
+    if name == 'TailingSocket.swift':
+        # The same-file extension needs access to the private descriptor lifecycle.
+        shared_text, _, extra = shared_text.partition('\n// Yadea only. Keep the legacy transport above unchanged.\nextension TailingSocket {\n')
+        if extra:
+            assert re.findall(r'^    func (\w+)', extra, re.M) == ['readSome', 'readNonBlocking', 'enableKeepAlive']
+            assert extra.endswith('\n}\n') and '\n}\n' not in extra[:-2]
     for change in reversed(presentation.get('shared', {}).get(name, [])):
         assert change['adapted'] in shared_text, (name, 'missing presentation adapter')
         shared_text = shared_text.replace(change['adapted'], change['original'])

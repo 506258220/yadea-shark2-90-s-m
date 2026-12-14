@@ -92,6 +92,9 @@ final class NativeReceiver {
     private let tailing = TailingOutput()
     private let tailingSeven = TailingSevenOutput()
     var onTailingState: ((String) -> Void)?
+    private let yadea = YadeaOutput()
+    var onYadeaState: ((String) -> Void)?
+    var onYadeaDisplay: ((YadeaDisplay) -> Void)?
     private let zxmoto = ZxMotoOutput()
     var onZxMotoState: ((String) -> Void)?
     private lazy var carLinkDirect = CarLinkDirect(queue: queue)
@@ -133,6 +136,13 @@ final class NativeReceiver {
             self.ninebot.setBMSOverlay(image, configuration: configuration)
             self.zeeho.setBMSOverlay(image, configuration: configuration)
             self.zeeho62.setBMSOverlay(image, configuration: configuration)
+            self.yadea.setBMSOverlay(image, configuration: configuration)
+        }
+    }
+
+    func retryYadea() {
+        queue.async { [weak self] in
+            self?.yadea.retryNow()
         }
     }
 
@@ -366,6 +376,31 @@ final class NativeReceiver {
                     model: "iPhone", systemVersion: ProcessInfo.processInfo.operatingSystemVersionString,
                     width: configuration.width, height: configuration.height, rotation: 1)
                 self.tailing.start(localAddress: configuration.address, targetAddress: target, phone: phone)
+            }
+            if let configuredTarget = configuration.yadeaAddress {
+                let trimmed = configuredTarget.trimmingCharacters(in: .whitespacesAndNewlines)
+                let fallbackLocal = configuration.address
+                let endpointProvider: () -> (local: String, target: String) = {
+                    let all = ReceiverConfiguration.localIPv4Addresses()
+                    if !trimmed.isEmpty {
+                        let targetGateway = PxcConnection.gateway(for: trimmed)
+                        let local = all.first(where: { PxcConnection.gateway(for: $0) == targetGateway })
+                            ?? ReceiverConfiguration.wifiIPv4Address()
+                            ?? fallbackLocal
+                        return (local, trimmed)
+                    }
+                    let local = ReceiverConfiguration.wifiIPv4Address() ?? fallbackLocal
+                    let target = PxcConnection.gateway(for: local) ?? YadeaProtocol.defaultAddress
+                    return (local, target)
+                }
+                let initial = endpointProvider()
+                self.yadea.start(localAddress: initial.local, targetAddress: initial.target,
+                    controlPort: configuration.yadeaControlPort, videoPort: configuration.yadeaVideoPort,
+                    endpointProvider: endpointProvider,
+                    onState: { [weak self] in self?.onYadeaState?($0) },
+                    onLog: { [weak self] in self?.log($0) },
+                    onDisplay: { [weak self] in self?.onYadeaDisplay?($0) },
+                    requestKeyframe: { [weak self] in self?.requestKeyFrame(reason: CWL("雅迪解码恢复")) })
             }
             if let target = configuration.zxmotoAddress, !target.isEmpty {
                 self.zxmoto.start(localAddress: configuration.address, targetAddress: target,
@@ -696,6 +731,7 @@ final class NativeReceiver {
         tailing.stop()
         tailingSeven.stop()
         declaredJPEG.stop()
+        yadea.stop()
         zxmoto.stop()
         carLinkDirect.stop()
         carLink.stop()
@@ -904,6 +940,7 @@ final class NativeReceiver {
                         self.declaredJPEG.append(data, codec: codec, keyframe: keyframe)
                     }
                     if configuration.tailingSevenAddress != nil { self.tailingSeven.append(data, codec: codec) }
+                    if configuration.yadeaAddress != nil { self.yadea.append(data, codec: codec, keyframe: keyframe) }
                     if configuration.zxmotoAddress != nil { self.zxmoto.append(data, codec: codec, keyframe: keyframe) }
                     if configuration.carLifeEnabled { self.carLife.append(data, codec: codec) }
                     if configuration.carLinkHeadUnitAddress != nil { self.carLinkDirect.append(data, codec: codec) }
