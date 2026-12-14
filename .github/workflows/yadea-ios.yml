@@ -1,0 +1,38 @@
+name: Yadea iOS test build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Test Yadea transport and telemetry
+        run: |
+          bash Tools/test_yadea.sh
+          bash Tools/test_yadea_ble.sh
+      - name: Build unsigned iPhone app
+        run: |
+          python3 Tools/generate_project.py
+          xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build/yadea CODE_SIGNING_ALLOWED=NO build
+          app=build/yadea/Build/Products/Release-iphoneos/TDSCarKit.app
+          test -f "$app/PlugIns/TDSCarKitBroadcast.appex/Info.plist"
+          test -f "$app/PlugIns/ProjectionWidget.appex/Info.plist"
+          mkdir Payload
+          ditto "$app" Payload/TDSCarKit.app
+          ditto -c -k --keepParent Payload CarWithin-Yadea-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CarWithin-Yadea-unsigned
+          path: CarWithin-Yadea-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
