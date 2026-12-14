@@ -3,7 +3,8 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 stage="$(mktemp -d /private/tmp/carwithin-yadea-ble.XXXXXX)"
 trap 'rm -rf "$stage"' EXIT
-swiftc -swift-version 5 \
+# Benchmark packet parsing with the app's Release optimization level.
+swiftc -O -swift-version 5 \
   "$root/Sources/TDSCarKitCore/Binary.swift" \
   "$root/Sources/TDSCarKitCore/Localization.swift" \
   "$root/App/YadeaProtocol.swift" \
