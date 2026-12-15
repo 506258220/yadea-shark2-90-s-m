@@ -9,7 +9,7 @@ python3 - "$app" <<'PY'
 import pathlib, plistlib, sys
 app = pathlib.Path(sys.argv[1])
 info = dict(CFBundleIdentifier="com.sharkos.rider.dash6", CFBundleDisplayName="SharkOS",
-            CFBundleExecutable="SharkOS", CFBundleName="SharkOS", CFBundleVersion="3",
+            CFBundleExecutable="SharkOS", CFBundleName="SharkOS", CFBundleVersion="4",
             UIBackgroundModes=["location","bluetooth-central"],
             UIApplicationSceneManifest=dict(UIApplicationSupportsMultipleScenes=False),
             CFBundleIcons=dict(CFBundlePrimaryIcon=dict(CFBundleIconFiles=["Shark60"])),

@@ -61,6 +61,7 @@ struct BikeRoute {
     mutating func guidance(at position: Geo) -> Guidance {
         let p = position.local(origin)
         var best = CGFloat.infinity, along: CGFloat = 0
+        var lateralDistance = CGFloat.infinity
         var index = 0
         for (i,s) in segments.enumerated() {
             let dx = s.b.x-s.a.x, dy = s.b.y-s.a.y
@@ -70,12 +71,13 @@ struct BikeRoute {
             let penalty = progress.map { min(30,abs($0-candidate)*0.07) } ?? 0
             if distance+penalty < best {
                 best = distance+penalty
+                lateralDistance = distance
                 along = candidate
                 index = i
             }
         }
         let leg = segments[index].leg
-        if best > 52 {
+        if lateralDistance > 52 {
             return Guidance(instruction:"已偏离路线", detail:"请停车后重新规划", offRoute:true)
         }
         progress = along

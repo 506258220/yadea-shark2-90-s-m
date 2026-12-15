@@ -19,6 +19,10 @@ struct RouteSmoke {
         precondition(next.instruction == "直行")
         precondition(trip.guidance(at:Geo(104.002,30.003)).offRoute)
         precondition(trip.guidance(at:Geo(104.001,30.001)).instruction == "接近目的地")
+        let longLeg = BikeRoute.Leg(message:"直行",points:[origin,Geo(104,30.02)])
+        var resumed = try BikeRoute(legs:[longLeg],origin:origin)
+        _ = resumed.guidance(at:origin)
+        precondition(!resumed.guidance(at:Geo(104.0003,30.01)).offRoute)
         precondition((try? AMap.parse([:])) == nil)
         print("Route parsing, progress, turn, deviation, arrival and malformed data passed")
     }
