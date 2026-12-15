@@ -20,7 +20,7 @@ struct Geo: Equatable {
 
 struct Guidance {
     let instruction: String
-    let detail: String
+    var detail: String
     var line: [CGPoint] = []
     var offRoute = false
     var arrived = false
