@@ -7,6 +7,7 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var frame = Cluster().render()
     @Published var status = "先加入仪表热点，再开启投屏"
     @Published var gps = "未开始记录"
+    private var awaitingPermission = false
     @Published var recording = false
     @Published var casting = false
     @Published var file: URL?
@@ -98,7 +99,8 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     func begin() {
         if location.authorizationStatus == .notDetermined {
-            gps = "请授权后再点开始记录"
+            awaitingPermission = true
+            gps = "等待定位授权"
             location.requestWhenInUseAuthorization()
             return
         }
@@ -123,7 +125,14 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
         refresh()
     }
 
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        guard awaitingPermission, manager.authorizationStatus != .notDetermined else { return }
+        awaitingPermission = false
+        begin()
+    }
+
     func finish() {
+        awaitingPermission = false
         guard recording else { return }
         location.stopUpdatingLocation()
         recording = false

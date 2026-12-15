@@ -9,7 +9,9 @@ python3 - "$app" <<'PY'
 import pathlib, plistlib, sys
 app = pathlib.Path(sys.argv[1])
 info = dict(CFBundleIdentifier="com.sharkos.rider.dash6", CFBundleDisplayName="SharkOS",
-            CFBundleExecutable="SharkOS", CFBundleName="SharkOS", CFBundleVersion="1",
+            CFBundleExecutable="SharkOS", CFBundleName="SharkOS", CFBundleVersion="2",
+            UIApplicationSceneManifest=dict(UIApplicationSupportsMultipleScenes=False),
+            CFBundleIcons=dict(CFBundlePrimaryIcon=dict(CFBundleIconFiles=["Shark60"])),
             CFBundleShortVersionString="0.1.0", CFBundlePackageType="APPL",
             CFBundleInfoDictionaryVersion="6.0", CFBundleDevelopmentRegion="zh-Hans",
             CFBundleSupportedPlatforms=["iPhoneOS"], MinimumOSVersion="16.0",
@@ -21,13 +23,33 @@ info = dict(CFBundleIdentifier="com.sharkos.rider.dash6", CFBundleDisplayName="S
             NSBluetoothAlwaysUsageDescription="扫描并读取你选择的蓝牙设备的标准电量服务。")
 (app / "Info.plist").write_bytes(plistlib.dumps(info))
 PY
-xcrun --sdk iphoneos swiftc -swift-version 5 -parse-as-library -O \
-  -target arm64-apple-ios16.0 -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" \
+swift SharkOS/Icon.swift "$app"
+sdk=iphoneos
+target=arm64-apple-ios16.0
+if [[ "${1:-}" == simulator ]]; then
+  sdk=iphonesimulator
+  target="$(uname -m)-apple-ios16.0-simulator"
+  plutil -replace CFBundleSupportedPlatforms.0 -string iPhoneSimulator "$app/Info.plist"
+  plutil -remove LSRequiresIPhoneOS "$app/Info.plist"
+fi
+xcrun --sdk "$sdk" swiftc -swift-version 5 -parse-as-library -O \
+  -target "$target" -sdk "$(xcrun --sdk "$sdk" --show-sdk-path)" \
   -module-name SharkOS -Xlinker -rpath -Xlinker @executable_path/Frameworks \
   Sources/TDSCarKitCore/{Binary,Localization}.swift \
   App/{TailingSocket,TailingProtocol,TailingDisplayProfile,Zeeho62MediaSize,NinebotUDPSocket,YadeaProtocol,YadeaConnection}.swift \
   SharkOS/iOS/*.swift -o "$app/SharkOS"
 plutil -lint "$app/Info.plist"
+if [[ "$sdk" == iphonesimulator ]]; then
+  codesign -s - --force "$app"
+  device="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,v in json.load(sys.stdin)["devices"].items() if "iOS" in k for d in v if d["name"].startswith("iPhone")))')"
+  xcrun simctl bootstatus "$device" -b
+  xcrun simctl install "$device" "$app"
+  launch="$(xcrun simctl launch "$device" com.sharkos.rider.dash6)"
+  sleep 6
+  kill -0 "${launch##* }"
+  xcrun simctl io "$device" screenshot SharkOS-simulator.png
+  exit 0
+fi
 xcrun lipo "$app/SharkOS" -verify_arch arm64
 ditto -c -k --keepParent "$stage/Payload" SharkOS-0.1.0-unsigned.ipa
 unzip -t SharkOS-0.1.0-unsigned.ipa
