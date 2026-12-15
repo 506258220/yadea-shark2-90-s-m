@@ -9,6 +9,14 @@ final class Projection {
     private var stopped = false
     private var latest: UIImage?
 
+    static func encode(_ image: UIImage) -> Data? {
+        for quality in [0.90,0.75,0.55,0.35] {
+            if let data = image.jpegData(compressionQuality:CGFloat(quality)),
+               data.count <= YadeaProtocol.imageHardLimit { return data }
+        }
+        return nil
+    }
+
     func offer(_ frame: UIImage) {
         lock.withLock { latest = frame }
     }
@@ -38,13 +46,7 @@ final class Projection {
                         return latest
                     }
                     if let image {
-                        cached = autoreleasepool {
-                            for quality in [0.90, 0.75, 0.55, 0.35] {
-                                if let data = image.jpegData(compressionQuality: CGFloat(quality)),
-                                   data.count <= YadeaProtocol.imageHardLimit { return data }
-                            }
-                            return nil
-                        }
+                        cached = autoreleasepool { Projection.encode(image) }
                         if cached == nil {
                             DispatchQueue.main.async { failed("画面超过仪表容量，请重试") }
                             return

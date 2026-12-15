@@ -122,8 +122,10 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
         #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-route-preview") {
             spoken = false
-            captureSamples()
-            preview()
+            DispatchQueue.main.asyncAfter(deadline:.now()+1) { [weak self] in
+                self?.captureSamples()
+                self?.preview()
+            }
         }
         #endif
     }
@@ -139,9 +141,8 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
         example.distance = 21600
         example.seconds = 1964
         for (name, image) in [("Sports",example.render()),("Waiting",Cluster().render())] {
-            guard let jpeg = image.jpegData(compressionQuality:0.9),
-                  jpeg.count <= YadeaProtocol.imageHardLimit else { fatalError("JPEG too large") }
-            try! image.pngData()!.write(to:root.appendingPathComponent(name+".png"))
+            try? image.pngData()?.write(to:root.appendingPathComponent(name+".png"))
+            try? Projection.encode(image)?.write(to:root.appendingPathComponent(name+".jpg"))
         }
     }
     #endif
@@ -244,6 +245,7 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
         if t == 6 {
             let root = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0]
             try? frame.pngData()?.write(to:root.appendingPathComponent("Navigation.png"))
+            try? Projection.encode(frame)?.write(to:root.appendingPathComponent("Navigation.jpg"))
         }
         #endif
     }

@@ -9,7 +9,7 @@ python3 - "$app" <<'PY'
 import pathlib, plistlib, sys
 app = pathlib.Path(sys.argv[1])
 info = dict(CFBundleIdentifier="com.sharkos.rider.dash6", CFBundleDisplayName="SharkOS",
-            CFBundleExecutable="SharkOS", CFBundleName="SharkOS", CFBundleVersion="6",
+            CFBundleExecutable="SharkOS", CFBundleName="SharkOS", CFBundleVersion="7",
             UIBackgroundModes=["location","bluetooth-central","audio"],
             UIApplicationSceneManifest=dict(UIApplicationSupportsMultipleScenes=False),
             CFBundleIcons=dict(CFBundlePrimaryIcon=dict(CFBundleIconFiles=["Shark60"])),
@@ -44,18 +44,32 @@ if [[ "$sdk" == iphonesimulator ]]; then
   codesign -s - --force "$app"
   device="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,v in json.load(sys.stdin)["devices"].items() if "iOS" in k for d in v if d["name"].startswith("iPhone")))')"
   xcrun simctl bootstatus "$device" -b
+  sleep 10
   xcrun simctl install "$device" "$app"
-  launch="$(xcrun simctl launch "$device" com.sharkos.rider.dash6 -route-preview)"
-  sleep 6
-  kill -0 "${launch##* }"
-  xcrun simctl io "$device" screenshot SharkOS-simulator.png
-  sleep 35
-  kill -0 "$(echo "$launch" | awk '{print $NF}')"
-  xcrun simctl io "$device" screenshot SharkOS-after-preview.png
   container="$(xcrun simctl get_app_container "$device" com.sharkos.rider.dash6 data)"
+  diagnose() {
+    tail -n 50 "$stage/stderr.txt" || true
+    find "$HOME/Library/Logs/DiagnosticReports" -name 'SharkOS*.ips' -exec head -c 3000 {} \; || true
+  }
+  trap diagnose ERR
+  launch="$(xcrun simctl launch --stderr="$stage/stderr.txt" "$device" com.sharkos.rider.dash6 -route-preview)"
+  pid="$(echo "$launch" | awk '{print $NF}')"
+  for n in {1..40}; do
+    sleep 1
+    kill -0 "$pid"
+    if [[ -s "$container/Documents/Navigation.png" ]]; then break; fi
+  done
+  xcrun simctl io "$device" screenshot SharkOS-simulator.png
   for sample in Sports Waiting Navigation; do
     cp "$container/Documents/$sample.png" "SharkOS-$sample.png"
+    bytes="$(stat -f%z "$container/Documents/$sample.jpg")"
+    echo "$sample JPEG size: $bytes"
+    test "$bytes" -le 81920
+    test "$bytes" -gt 0
   done
+  sleep 35
+  kill -0 "$pid"
+  xcrun simctl io "$device" screenshot SharkOS-after-preview.png
   exit 0
 fi
 xcrun lipo "$app/SharkOS" -verify_arch arm64
