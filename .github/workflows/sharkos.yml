@@ -17,8 +17,6 @@ jobs:
         run: |
           swiftc -swift-version 5 SharkOS/iOS/Route.swift SharkOS/Tests/RouteSmoke.swift -o "$RUNNER_TEMP/check-route"
           "$RUNNER_TEMP/check-route"
-          swiftc -swift-version 5 SharkOS/iOS/Route.swift SharkOS/iOS/Logbook.swift SharkOS/Tests/LogbookSmoke.swift -o "$RUNNER_TEMP/check-history"
-          "$RUNNER_TEMP/check-history"
           bash Tools/test_yadea.sh
           bash Tools/test_yadea_ble.sh
       - name: Compile and verify unsigned app
@@ -26,7 +24,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: SharkOS-iPhone
-          path: SharkOS-1.0.0-unsigned.ipa
+          path: SharkOS-0.5.0-unsigned.ipa
           if-no-files-found: error
           retention-days: 7
   simulator:
@@ -49,7 +47,5 @@ jobs:
             SharkOS-Navigation.png
             SharkOS-CarPlay.png
             SharkOS-Panel.png
-            SharkOS-Vehicle.png
-            SharkOS-History.png
           if-no-files-found: error
           retention-days: 7

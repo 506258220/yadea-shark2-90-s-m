@@ -7,13 +7,6 @@ final class Battery: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
     @Published var status = "可选雅迪状态通知或标准电量。标准读数可能来自配件。"
     @Published var devices: [CBPeripheral] = []
     @Published var value: Int?
-    @Published private(set) var sample: YadeaTelemetrySample?
-    @Published private(set) var accessory: Int?
-    var vehicleSpeed: Double? {
-        guard let sample, abs(sample.timestamp.timeIntervalSinceNow) < 3,
-              let v = sample.speedKmh, (0...150).contains(v) else { return nil }
-        return v
-    }
     private var manager: CBCentralManager?
     private var selected: CBPeripheral?
     var active: Bool { selected != nil || scanning }
@@ -44,8 +37,6 @@ final class Battery: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
         manager?.stopScan()
         if let selected { manager?.cancelPeripheralConnection(selected) }
         selected = nil
-        sample = nil
-        accessory = nil
         value = nil
         devices = []
         status = "蓝牙测试已停止"
@@ -119,13 +110,12 @@ final class Battery: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
         if vehicle {
             guard let data = characteristic.value, let parser = frames[characteristic.uuid] else { return }
             for frame in parser.feed(data) {
-                guard let sample = YadeaTtpParser.parse(frame) else { continue }
-                self.sample = sample
-                value = sample.socPercent.flatMap { (0...100).contains($0) ? Int($0.rounded()) : nil }
-                status = "收到车辆通知 · 请与原车仪表核对"
+                guard let sample = YadeaTtpParser.parse(frame),
+                      let level = sample.socPercent ?? sample.primarySOCPercent, (0...100).contains(level) else { continue }
+                value = Int(level.rounded())
+                status = "雅迪状态通知 · \(Int(level.rounded()))%（请与仪表核对）"
                 timeout?.invalidate()
                 timeout = Timer.scheduledTimer(withTimeInterval:30,repeats:false) { [weak self] _ in
-                    self?.sample = nil
                     self?.value = nil
                     self?.status = "车辆通知已过期，等候更新"
                 }
@@ -135,7 +125,7 @@ final class Battery: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
         guard characteristic.uuid == level,
               let n = characteristic.value?.first, n <= 100 else { return }
         stop()
-        accessory = Int(n)
+        value = Int(n)
         status = "\(peripheral.name ?? "设备") · \(n)%（单次读取，未验证是否为动力电池）"
     }
 

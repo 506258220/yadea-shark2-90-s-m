@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
 
-struct Geo: Equatable, Codable {
+struct Geo: Equatable {
     let lon: Double
     let lat: Double
     init(_ lon: Double, _ lat: Double) { self.lon = lon; self.lat = lat }
@@ -161,7 +161,7 @@ struct RouteError: LocalizedError {
     var errorDescription: String? { message }
 }
 
-struct Place: Identifiable, Codable {
+struct Place: Identifiable {
     let id: String
     let title: String
     let address: String

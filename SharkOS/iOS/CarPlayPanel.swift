@@ -73,17 +73,12 @@ struct CarPlayPanel: View {
         .alert("切换投屏应用？", isPresented:Binding(
             get:{ pending != nil }, set:{ if !$0 { pending = nil } }
         ), presenting:pending) { destination in
-            Button("确认切换") { activate(destination) }
+            Button("停止当前任务并切换") { activate(destination) }
             Button("取消",role:.cancel) {}
         } message: { _ in
-            Text(pending != .embedded && ride.recording && !ride.background ?
-                 "未开启后台骑行。切换将保存并结束记录，停止当前投屏和蓝牙读取。" :
-                 "切换会停止自定义投屏和路线引导。当前 GPS 骑行可继续，锁屏时需提前开启后台骑行。")
+            Text("将停止 SharkOS 投屏和蓝牙读取，结束 GPS 记录并尝试保存轨迹。")
         }
-        .fullScreenCover(isPresented:$showReceiver,onDismiss:{
-            ride.receiverOpen = false
-            ride.becameActive()
-        }) {
+        .fullScreenCover(isPresented:$showReceiver) {
             ReceiverHost { showReceiver = false }.ignoresSafeArea().interactiveDismissDisabled()
         }
     }
@@ -120,13 +115,9 @@ struct CarPlayPanel: View {
         ride.stopPreview()
         ride.demo = false
         if ride.casting { ride.disconnect() }
-        if ride.recording && (destination == .embedded || ride.background) {
-            ride.endRoute()
-        } else {
-            ride.finish()
-            ride.battery.stop()
-        }
-        if destination == .embedded { ride.receiverOpen = true; showReceiver = true }
+        ride.finish()
+        ride.battery.stop()
+        if destination == .embedded { showReceiver = true }
         else { send(destination == .stopExternal ? "stop" : "start") }
     }
 

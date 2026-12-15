@@ -28,15 +28,14 @@ keys = ("NSBonjourServices", "NSCameraUsageDescription", "NSMicrophoneUsageDescr
         "NSAppTransportSecurity", "NSPhotoLibraryAddUsageDescription", "UTExportedTypeDeclarations")
 info = {k: info[k] for k in keys}
 info.update(CFBundleIdentifier="$(PRODUCT_BUNDLE_IDENTIFIER)", CFBundleDisplayName="SharkOS",
-            CFBundleExecutable="$(EXECUTABLE_NAME)", CFBundleName="SharkOS", CFBundleVersion="9",
+            CFBundleExecutable="$(EXECUTABLE_NAME)", CFBundleName="SharkOS", CFBundleVersion="8",
             UIBackgroundModes=["location", "bluetooth-central", "audio"],
             UIApplicationSceneManifest=dict(UIApplicationSupportsMultipleScenes=False),
-            CFBundleShortVersionString="1.0.0", CFBundlePackageType="APPL",
+            CFBundleShortVersionString="0.5.0", CFBundlePackageType="APPL",
             CFBundleInfoDictionaryVersion="6.0", CFBundleDevelopmentRegion="zh-Hans",
             SharkEmbeddedReceiver=True, UILaunchScreen={}, LSApplicationQueriesSchemes=["carwithin"],
             UISupportedInterfaceOrientations=["UIInterfaceOrientationPortrait",
                 "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"],
-            NSAppleMusicUsageDescription="显示系统音乐 App 正在播放的歌曲，并控制播放和切歌。",
             NSLocalNetworkUsageDescription="连接雅迪仪表、发送表盘或 CarPlay 画面，按需提供局域网预览。",
             NSLocationWhenInUseUsageDescription="记录轨迹、显示车速和路线或识别当前 Wi-Fi。开启锁屏骑行时会在后台继续定位。",
             NSBluetoothAlwaysUsageDescription="读取所选设备电量、订阅雅迪状态或连接投屏配件。")

@@ -26,11 +26,11 @@ final class Projection {
         connection.requestStop()
     }
 
-    func start(local: String, target: String, ready: @escaping (YadeaDisplay) -> Void, failed: @escaping (String) -> Void) {
+    func start(ready: @escaping (YadeaDisplay) -> Void, failed: @escaping (String) -> Void) {
         queue.async { [self] in
             defer { connection.finish() }
             do {
-                let display = try connection.start(local: local, target: target)
+                let display = try connection.start(local: "0.0.0.0", target: YadeaProtocol.defaultAddress)
                 guard display.negotiated, display.width <= 1280, display.height <= 720 else {
                     DispatchQueue.main.async { failed("未获得支持的仪表尺寸，请检查投屏模式") }
                     return

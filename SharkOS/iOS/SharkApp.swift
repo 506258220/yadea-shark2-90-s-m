@@ -14,20 +14,13 @@ struct SharkApp: App {
                 if ProcessInfo.processInfo.arguments.contains("-receiver-preview") ||
                     ProcessInfo.processInfo.arguments.contains("-panel-preview") {
                     NavigationStack { CarPlayPanel(ride:ride) }
-                } else if ProcessInfo.processInfo.arguments.contains("-vehicle-preview") {
-                    NavigationStack { VehicleSettings(ride:ride,battery:ride.battery) }
-                } else if ProcessInfo.processInfo.arguments.contains("-history-preview") {
-                    NavigationStack { RideHistory(ride:ride) }
                 } else {
-                    SharkTabs(ride:ride)
+                    Dashboard(ride:ride)
                 }
                 #else
-                SharkTabs(ride:ride)
+                Dashboard(ride:ride)
                 #endif
             }
-                .alert("本机数据",isPresented:Binding(get:{ !ride.storageError.isEmpty },set:{ if !$0 { ride.storageError = "" } })) {
-                    Button("好") { ride.storageError = "" }
-                } message: { Text(ride.storageError) }
                 .preferredColorScheme(.dark)
                 .tint(Color(Cluster.colors[ride.theme]))
         }
@@ -37,26 +30,6 @@ struct SharkApp: App {
             } else if state == .active {
                 ride.becameActive()
             }
-        }
-    }
-}
-
-struct SharkTabs: View {
-    @ObservedObject var ride: Ride
-    var body: some View {
-        TabView {
-            Dashboard(ride:ride).tabItem { Label("首页",systemImage:"speedometer") }
-            NavigationStack {
-                List {
-                    QuickRoutes(ride:ride)
-                    NavigationPanel(ride:ride,key:$ride.searchKey,keyword:$ride.searchText,places:$ride.results)
-                    MediaPanel(ride:ride)
-                }.navigationTitle("导航")
-            }.tabItem { Label("导航",systemImage:"location.north.fill") }
-            NavigationStack { RideHistory(ride:ride) }
-                .tabItem { Label("骑行",systemImage:"figure.outdoor.cycle") }
-            NavigationStack { RideSettings(ride:ride) }
-                .tabItem { Label("我的",systemImage:"person.fill") }
         }
     }
 }
@@ -76,8 +49,14 @@ struct Dashboard: View {
                     instrument
                     rideControl
                     HStack(spacing:14) {
-                        NavigationLink { VehicleDetail(ride:ride,battery:ride.battery) } label: {
-                            tile("车辆状态","蓝牙与电池","bolt.fill",accent)
+                        NavigationLink {
+                            List {
+                                NavigationPanel(ride:ride, key:$ride.searchKey,
+                                                keyword:$ride.searchText, places:$ride.results)
+                                MediaPanel(ride:ride)
+                            }.navigationTitle("导航").navigationBarTitleDisplayMode(.inline)
+                        } label: {
+                            tile("导航",ride.guiding ? "路线引导中" : "搜索目的地","location.north.fill",accent)
                         }
                         NavigationLink { CarPlayPanel(ride:ride) } label: {
                             tile("CarPlay","选择接收器","car.fill",Color(red:0.38,green:0.91,blue:0.75))
@@ -95,7 +74,6 @@ struct Dashboard: View {
                         }.padding(.horizontal,18).frame(minHeight:56)
                             .background(surface,in:RoundedRectangle(cornerRadius:18))
                     }
-                    SharkMusic(ride:ride)
                     if ride.guiding { Text(ride.navigation).font(.callout.bold()) }
                     if !ride.forecast.isEmpty { Text(ride.forecast).font(.footnote) }
                 }.buttonStyle(.plain).padding(.horizontal,18).padding(.vertical,14)
@@ -121,7 +99,7 @@ struct Dashboard: View {
             }
             Text("SharkOS").font(.system(size:26,weight:.black)).italic().padding(.leading,5)
             Spacer()
-            NavigationLink { VehicleSettings(ride:ride,battery:ride.battery) } label: {
+            NavigationLink { RideSettings(ride:ride) } label: {
                 Image(systemName:"gearshape").font(.title3).frame(width:44,height:44)
                     .background(.white.opacity(0.07),in:Circle())
             }.accessibilityLabel("设置")
@@ -199,13 +177,12 @@ struct Dashboard: View {
     }
 }
 
-struct FaceSettings: View {
+private struct FaceSettings: View {
     @ObservedObject var ride: Ride
     var body: some View {
         VStack(spacing:0) {
             Image(uiImage:ride.frame).resizable().scaledToFit().frame(maxHeight:180).padding(.horizontal)
             List {
-                FaceWallpaper(ride:ride)
                 Section("仪表配色") {
                     Picker("仪表配色",selection:$ride.theme) {
                         Text("冰蓝竞速").tag(0)
@@ -241,16 +218,6 @@ private struct RideSettings: View {
     @ObservedObject var ride: Ride
     var body: some View {
         List {
-            Section("白鲨二代  ·  6 寸") {
-                NavigationLink { VehicleSettings(ride:ride,battery:ride.battery) } label: {
-                    Label("车辆设置",systemImage:"gearshape.fill")
-                }
-                NavigationLink { SharkDiagnostics(ride:ride,battery:ride.battery) } label: {
-                    Label("连接诊断",systemImage:"antenna.radiowaves.left.and.right")
-                }
-                NavigationLink("壁纸与表盘") { FaceSettings(ride:ride) }
-                NavigationLink("CarPlay") { CarPlayPanel(ride:ride) }
-            }
             Section {
                 Toggle("锁屏后继续骑行和投屏",isOn:$ride.background).disabled(ride.recording)
                 if let url = ride.file, !ride.recording {
@@ -267,7 +234,7 @@ private struct RideSettings: View {
             Section {
                 ShareLink(item:ride.testReport) { Label("分享测试摘要",systemImage:"square.and.arrow.up") }
             } footer: { Text("包含投屏协商、后台时长、定位次数与算路状态，不含坐标、地点、密钥或蓝牙设备名称。") }
-        }.navigationTitle("我的")
+        }.navigationTitle("设置").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -296,9 +263,9 @@ struct MediaPanel: View {
 struct BatteryPanel: View {
     @ObservedObject var battery: Battery
     var body: some View {
-        Section("蓝牙连接") {
+        Section("蓝牙只读测试") {
             Text(battery.status).font(.footnote)
-            Button("扫描雅迪车辆（只读）") { battery.scan(vehicle:true) }
+            Button("扫描雅迪车辆（仅订阅通知）") { battery.scan(vehicle:true) }
             Button("扫描标准电量服务") { battery.scan(vehicle:false) }
             ForEach(battery.devices, id: \.identifier) { device in
                 Button(device.name ?? String(device.identifier.uuidString.prefix(8))) { battery.read(device) }
