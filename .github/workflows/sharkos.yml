@@ -1,0 +1,25 @@
+name: SharkOS iPhone
+on:
+  push:
+    branches: ['codex/sharkos-ios']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify Yadea protocol with simulated instrument
+        run: bash Tools/test_yadea.sh
+      - name: Compile and verify unsigned app
+        run: bash SharkOS/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SharkOS-iPhone
+          path: SharkOS-0.1.0-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
