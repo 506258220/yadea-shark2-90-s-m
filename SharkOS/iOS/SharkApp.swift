@@ -15,9 +15,7 @@ struct SharkApp: App {
         }
         .onChange(of: phase) { state in
             if state == .background {
-                ride.disconnect()
-                ride.finish()
-                ride.battery.stop()
+                ride.enteredBackground()
             }
         }
     }
@@ -46,8 +44,11 @@ struct Dashboard: View {
                         }.buttonStyle(.borderedProminent).frame(maxWidth: .infinity)
                         Text(ride.status).font(.footnote)
                     } header: { Text("白鲨二代   /   6 寸 · 1.28") }
-                    footer: { Text("先停止其他投屏应用。点表盘可放大。进入后台将停止投屏和记录。") }
+                    footer: { Text("先停止其他投屏应用。点表盘可放大。") }
                     Section("GPS 骑行") {
+                        Toggle("锁屏后继续骑行和投屏", isOn:$ride.background)
+                            .disabled(ride.recording)
+                        Text("记录前开启，在前台开始定位后生效。后台定位会增加耗电，系统可能暂停。关闭时进入后台将结束记录和投屏。").font(.caption)
                         Button(ride.recording ? "结束记录" : "开始记录并显示车速") {
                             if ride.recording { ride.finish() } else { ride.begin() }
                         }
@@ -56,6 +57,7 @@ struct Dashboard: View {
                             ShareLink(item: url) { Text("导出最近轨迹 CSV（含经纬度）") }
                         }
                     }
+                    NavigationPanel(ride:ride)
                     Section("画面校准") {
                         Toggle("边界测试图", isOn: $ride.grid)
                         Text("缩放 \(Int((ride.scale*100).rounded()))%")
@@ -90,7 +92,8 @@ struct BatteryPanel: View {
     var body: some View {
         Section("蓝牙只读测试") {
             Text(battery.status).font(.footnote)
-            Button("扫描电量服务") { battery.scan() }
+            Button("扫描雅迪车辆（仅订阅通知）") { battery.scan(vehicle:true) }
+            Button("扫描标准电量服务") { battery.scan(vehicle:false) }
             ForEach(battery.devices, id: \.identifier) { device in
                 Button(device.name ?? String(device.identifier.uuidString.prefix(8))) { battery.read(device) }
             }

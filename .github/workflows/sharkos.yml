@@ -13,14 +13,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Verify Yadea protocol with simulated instrument
-        run: bash Tools/test_yadea.sh
+      - name: Test routing and Yadea protocols
+        run: |
+          swiftc -swift-version 5 SharkOS/iOS/Route.swift SharkOS/Tests/RouteSmoke.swift -o "$RUNNER_TEMP/check-route"
+          "$RUNNER_TEMP/check-route"
+          bash Tools/test_yadea.sh
+          bash Tools/test_yadea_ble.sh
       - name: Compile and verify unsigned app
         run: bash SharkOS/build.sh
       - uses: actions/upload-artifact@v4
         with:
           name: SharkOS-iPhone
-          path: SharkOS-0.1.0-unsigned.ipa
+          path: SharkOS-0.2.0-unsigned.ipa
           if-no-files-found: error
           retention-days: 7
       - name: Launch SharkOS on an iPhone simulator

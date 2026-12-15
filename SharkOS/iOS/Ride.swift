@@ -9,6 +9,13 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var gps = "未开始记录"
     private var awaitingPermission = false
     @Published var recording = false
+    @Published var background = false
+    @Published var navigation = ""
+    @Published var guiding = false
+    private var current: Geo?
+    private var route: BikeRoute?
+    private var planning: Task<Void,Never>?
+    private var planID = UUID()
     @Published var casting = false
     @Published var file: URL?
     @Published var theme = 0 { didSet { refresh() } }
@@ -35,6 +42,12 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
         location.delegate = self
         location.activityType = .fitness
         location.desiredAccuracy = kCLLocationAccuracyBest
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-route-preview") {
+            cluster.guidance = Guidance(instruction:"模拟路线 · 前方右转进入示例路",detail:"本段余 90 m · 全程余 1.8 km",
+                line:[CGPoint(x:0,y:110), .zero, CGPoint(x:0,y:-90), CGPoint(x:150,y:-90)])
+        }
+        #endif
         observer = battery.$value.sink { [weak self] n in
             self?.cluster.battery = n
             self?.refresh()
@@ -44,8 +57,7 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
             if self.recording {
                 self.cluster.seconds = Int(ProcessInfo.processInfo.systemUptime - self.startTime)
                 if let t = self.lastFix, Date().timeIntervalSince(t) > 5 {
-                    self.cluster.speed = nil
-                    self.gps = "定位暂时失效"
+                    self.loseFix()
                 }
             }
             if self.recording || Calendar.current.component(.second, from: Date()) == 0 { self.refresh() }
@@ -98,6 +110,7 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     func begin() {
+        guard !recording else { return }
         if location.authorizationStatus == .notDetermined {
             awaitingPermission = true
             gps = "等待定位授权"
@@ -116,16 +129,24 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
         previous = nil
         origin = nil
         lastFix = nil
+        current = nil
         csv = "unix_time,latitude,longitude,accuracy_m,speed_kmh,distance_m\n"
         startTime = ProcessInfo.processInfo.systemUptime
         recording = true
         gps = "等待 GPS 定位"
         UIApplication.shared.isIdleTimerDisabled = true
+        location.allowsBackgroundLocationUpdates = background
+        location.showsBackgroundLocationIndicator = background
+        location.pausesLocationUpdatesAutomatically = !background
         location.startUpdatingLocation()
         refresh()
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        if recording && [.denied,.restricted].contains(manager.authorizationStatus) {
+            finish()
+            gps = "定位权限已关闭，记录已停止"
+        }
         guard awaitingPermission, manager.authorizationStatus != .notDetermined else { return }
         awaitingPermission = false
         begin()
@@ -135,6 +156,8 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
         awaitingPermission = false
         guard recording else { return }
         location.stopUpdatingLocation()
+        location.allowsBackgroundLocationUpdates = false
+        endRoute()
         recording = false
         UIApplication.shared.isIdleTimerDisabled = casting
         cluster.speed = nil
@@ -150,8 +173,67 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
         refresh()
     }
 
+    func enteredBackground() {
+        guard !background || !recording else { return }
+        disconnect()
+        finish()
+        battery.stop()
+    }
+
+    func endRoute() {
+        planID = UUID()
+        planning?.cancel()
+        planning = nil
+        route = nil
+        navigation = ""
+        guiding = false
+        cluster.guidance = nil
+        refresh()
+    }
+
+    func plan(_ place: Place, key: String) {
+        guard recording, let current, let lastFix, abs(lastFix.timeIntervalSinceNow) < 5 else {
+            navigation = "请先开始 GPS 记录，等待有效定位"
+            return
+        }
+        endRoute()
+        let id = planID
+        navigation = "正在规划电动车路线…"
+        guiding = true
+        planning = Task { @MainActor [weak self] in
+            do {
+                let result = try await AMap(key:key).plan(from:current,to:place)
+                guard let self, self.planID == id else { return }
+                self.route = result
+                self.navigation = "前往 " + place.title
+                self.updateGuide()
+                self.refresh()
+            } catch {
+                guard let self, self.planID == id else { return }
+                self.guiding = false
+                self.navigation = (error as? RouteError)?.message ?? "规划失败，请检查网络后重试"
+            }
+        }
+    }
+
+    private func updateGuide() {
+        guard route != nil else { return }
+        if let current, let lastFix, abs(lastFix.timeIntervalSinceNow) < 5 {
+            cluster.guidance = route?.guidance(at:current)
+        } else {
+            cluster.guidance = Guidance(instruction:"等待有效定位",detail:"引导已暂停")
+        }
+    }
+
+    private func loseFix() {
+        current = nil
+        cluster.speed = nil
+        gps = "定位暂时失效"
+        updateGuide()
+    }
+
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        if recording { cluster.speed = nil; gps = "定位不可用"; refresh() }
+        if recording { loseFix(); refresh() }
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
@@ -162,6 +244,8 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
             let d = previous.map { fix.distance(from: $0) } ?? 0
             if dt > 0 && dt < 15 && d/dt > 50 { continue }
             lastFix = fix.timestamp
+            current = Geo(fix.coordinate.longitude,fix.coordinate.latitude)
+            updateGuide()
             gps = "GPS 精度 ±\(Int(fix.horizontalAccuracy)) m"
             cluster.speed = (0...50).contains(fix.speed) ? fix.speed*3.6 : nil
             cluster.peak = max(cluster.peak, cluster.speed ?? 0)

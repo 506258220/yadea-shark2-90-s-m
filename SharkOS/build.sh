@@ -9,18 +9,19 @@ python3 - "$app" <<'PY'
 import pathlib, plistlib, sys
 app = pathlib.Path(sys.argv[1])
 info = dict(CFBundleIdentifier="com.sharkos.rider.dash6", CFBundleDisplayName="SharkOS",
-            CFBundleExecutable="SharkOS", CFBundleName="SharkOS", CFBundleVersion="2",
+            CFBundleExecutable="SharkOS", CFBundleName="SharkOS", CFBundleVersion="3",
+            UIBackgroundModes=["location","bluetooth-central"],
             UIApplicationSceneManifest=dict(UIApplicationSupportsMultipleScenes=False),
             CFBundleIcons=dict(CFBundlePrimaryIcon=dict(CFBundleIconFiles=["Shark60"])),
-            CFBundleShortVersionString="0.1.0", CFBundlePackageType="APPL",
+            CFBundleShortVersionString="0.2.0", CFBundlePackageType="APPL",
             CFBundleInfoDictionaryVersion="6.0", CFBundleDevelopmentRegion="zh-Hans",
             CFBundleSupportedPlatforms=["iPhoneOS"], MinimumOSVersion="16.0",
             UIDeviceFamily=[1], LSRequiresIPhoneOS=True, UILaunchScreen={},
             UISupportedInterfaceOrientations=["UIInterfaceOrientationPortrait",
                 "UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"],
             NSLocalNetworkUsageDescription="连接已加入的雅迪仪表热点并发送自定义表盘。",
-            NSLocationWhenInUseUsageDescription="记录骑行轨迹并显示 GPS 车速和里程。",
-            NSBluetoothAlwaysUsageDescription="扫描并读取你选择的蓝牙设备的标准电量服务。")
+            NSLocationWhenInUseUsageDescription="记录骑行轨迹、显示车速和路线。开启锁屏骑行时会在后台继续定位。",
+            NSBluetoothAlwaysUsageDescription="读取所选设备的标准电量或订阅雅迪状态通知。")
 (app / "Info.plist").write_bytes(plistlib.dumps(info))
 PY
 swift SharkOS/Icon.swift "$app"
@@ -36,7 +37,7 @@ xcrun --sdk "$sdk" swiftc -swift-version 5 -parse-as-library -O \
   -target "$target" -sdk "$(xcrun --sdk "$sdk" --show-sdk-path)" \
   -module-name SharkOS -Xlinker -rpath -Xlinker @executable_path/Frameworks \
   Sources/TDSCarKitCore/{Binary,Localization}.swift \
-  App/{TailingSocket,TailingProtocol,TailingDisplayProfile,Zeeho62MediaSize,NinebotUDPSocket,YadeaProtocol,YadeaConnection}.swift \
+  App/{TailingSocket,TailingProtocol,TailingDisplayProfile,Zeeho62MediaSize,NinebotUDPSocket,YadeaProtocol,YadeaConnection,YadeaVehicleBLEProtocol}.swift \
   SharkOS/iOS/*.swift -o "$app/SharkOS"
 plutil -lint "$app/Info.plist"
 if [[ "$sdk" == iphonesimulator ]]; then
@@ -44,13 +45,13 @@ if [[ "$sdk" == iphonesimulator ]]; then
   device="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,v in json.load(sys.stdin)["devices"].items() if "iOS" in k for d in v if d["name"].startswith("iPhone")))')"
   xcrun simctl bootstatus "$device" -b
   xcrun simctl install "$device" "$app"
-  launch="$(xcrun simctl launch "$device" com.sharkos.rider.dash6)"
+  launch="$(xcrun simctl launch "$device" com.sharkos.rider.dash6 -route-preview)"
   sleep 6
   kill -0 "${launch##* }"
   xcrun simctl io "$device" screenshot SharkOS-simulator.png
   exit 0
 fi
 xcrun lipo "$app/SharkOS" -verify_arch arm64
-ditto -c -k --keepParent "$stage/Payload" SharkOS-0.1.0-unsigned.ipa
-unzip -t SharkOS-0.1.0-unsigned.ipa
-shasum -a 256 SharkOS-0.1.0-unsigned.ipa
+ditto -c -k --keepParent "$stage/Payload" SharkOS-0.2.0-unsigned.ipa
+unzip -t SharkOS-0.2.0-unsigned.ipa
+shasum -a 256 SharkOS-0.2.0-unsigned.ipa

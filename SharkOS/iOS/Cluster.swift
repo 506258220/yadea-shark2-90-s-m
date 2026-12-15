@@ -7,6 +7,7 @@ struct Cluster {
     var distance = 0.0
     var seconds = 0
     var battery: Int?
+    var guidance: Guidance?
     var trace: [CGPoint] = []
     var theme = 0
     var grid = false
@@ -80,9 +81,38 @@ struct Cluster {
         label(speed.map { String(format: "%.0f", $0) } ?? "–", 202, 122, 104, center: true)
         label("km/h", 202, 237, 22, muted, center: true)
         label("SHARK  /  Ⅱ", 202, 300, 26, tint, center: true)
-        label("骑行轨迹", 425, 40, 22, tint)
+        label(guidance == nil ? "骑行轨迹" : "高德 · 电动车路线", 425, 40, 22, tint)
         label(Date().formatted(date: .omitted, time: .shortened), 850, 40, 22, center: true)
-        if trace.count < 2 {
+        if let guide = guidance {
+            let attrs: [NSAttributedString.Key:Any] = [
+                .font:UIFont.boldSystemFont(ofSize:23),
+                .foregroundColor:guide.offRoute ? UIColor.orange : UIColor.white
+            ]
+            let w = guide.line.isEmpty ? 480 : 315
+            (guide.instruction as NSString).draw(
+                with:CGRect(x:425,y:83,width:w,height:96),
+                options:[.usesLineFragmentOrigin,.truncatesLastVisibleLine], attributes:attrs,context:nil)
+            label(guide.detail,425,194,19,tint)
+            if !guide.line.isEmpty {
+                c.saveGState()
+                let rect = CGRect(x:753,y:80,width:166,height:151)
+                c.clip(to:rect)
+                c.setFillColor(UIColor.black.cgColor)
+                c.fill(rect)
+                c.setStrokeColor(tint.cgColor)
+                c.setLineWidth(5)
+                c.beginPath()
+                for (i,q) in guide.line.enumerated() {
+                    let point = CGPoint(x:836+q.x*0.48,y:156+q.y*0.48)
+                    if i == 0 { c.move(to:point) } else { c.addLine(to:point) }
+                }
+                c.strokePath()
+                UIColor.white.setFill()
+                c.fillEllipse(in:CGRect(x:829,y:149,width:14,height:14))
+                label("北 ↑",760,85,14)
+                c.restoreGState()
+            }
+        } else if trace.count < 2 {
             label(demo ? "模拟车速 · 仅手机预览" : "移动后显示 GPS 轨迹", 670, 138, 24, muted, center: true)
         } else {
             drawTrace(c)

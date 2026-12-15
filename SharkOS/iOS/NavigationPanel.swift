@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import SwiftUI
+
+struct NavigationPanel: View {
+    @ObservedObject var ride: Ride
+    @State private var key = ""
+    @State private var keyword = ""
+    @State private var places: [Place] = []
+    @State private var feedback = ""
+    @State private var searchTask: Task<Void,Never>?
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Section {
+            TextField("城市 + 目的地名称", text:$keyword)
+                .onChange(of:keyword) { _ in resetSearch() }
+            Button("在高德 App 搜索（手机端）") {
+                var url = URLComponents()
+                url.scheme = "iosamap"
+                url.host = "poi"
+                url.queryItems = [URLQueryItem(name:"sourceApplication",value:"SharkOS"),
+                                  URLQueryItem(name:"name",value:keyword)]
+                if let target = url.url {
+                    openURL(target) { success in
+                        if !success { feedback = "无法打开，请先安装高德地图" }
+                    }
+                }
+            }.disabled(keyword.isEmpty || ((ride.recording || ride.casting) && !(ride.recording && ride.background)))
+            SecureField("高德 Web 服务 Key（仅本次运行）",text:$key)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .onChange(of:key) { _ in resetSearch() }
+            Button("搜索仪表导航目的地") { search() }
+                .disabled(keyword.isEmpty || key.isEmpty || searchTask != nil)
+            if !feedback.isEmpty { Text(feedback).font(.footnote) }
+            ForEach(places) { place in
+                Button {
+                    ride.plan(place,key:key.trimmingCharacters(in:.whitespacesAndNewlines))
+                } label: {
+                    VStack(alignment:.leading) {
+                        Text(place.title)
+                        Text(place.address).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if !ride.navigation.isEmpty { Text(ride.navigation) }
+            if ride.guiding { Button("结束路线引导") { ride.endRoute() } }
+        } header: { Text("高德电动车导航 · 实验") }
+        footer: {
+            Text("手机搜索会切到高德，不投送高德画面。仪表引导需先记录 GPS，输入 Key 搜索，再点地点算路。搜索词、算路起终点和路线采样点将发送至高德。显示路线示意和分段提示，偏航请停车重算。")
+        }
+    }
+
+    private func resetSearch() {
+        searchTask?.cancel()
+        searchTask = nil
+        feedback = ""
+        places = []
+    }
+
+    private func search() {
+        resetSearch()
+        feedback = "搜索中…"
+        searchTask = Task { @MainActor in
+            defer { if !Task.isCancelled { searchTask = nil } }
+            do {
+                let client = AMap(key:key.trimmingCharacters(in:.whitespacesAndNewlines))
+                let results = try await client.search(keyword)
+                guard !Task.isCancelled else { return }
+                places = results
+                feedback = results.isEmpty ? "未找到地点，请补充城市或详细地址" : "选择地点开始算路"
+            } catch {
+                guard !Task.isCancelled else { return }
+                feedback = (error as? RouteError)?.message ?? "搜索失败，请检查网络"
+            }
+        }
+    }
+}
