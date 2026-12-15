@@ -12,6 +12,55 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var background = false
     @Published var navigation = ""
     @Published var guiding = false
+    @Published var streets = false {
+        didSet { reloadMap() }
+    }
+    @Published var mapSpan = 750.0 {
+        didSet { reloadMap() }
+    }
+    @Published var autoPlan = false {
+        didSet {
+            if !autoPlan { cancelRetry() }
+            gate = ReplanGate()
+        }
+    }
+    @Published var spoken = true {
+        didSet {
+            if !spoken { voice.stop() }
+            else { cues = VoiceCues() }
+        }
+    }
+    @Published var voiceError = ""
+    @Published var mapStatus = ""
+    @Published var forecast = ""
+    @Published private(set) var previewing = false
+    private var previewTick = 0
+    private var previewTrip: BikeRoute?
+    private let voice = VoicePlayer()
+    private let streetMap = StreetMap()
+    private var cues = VoiceCues()
+    private var gate = ReplanGate()
+    private var destination: Place?
+    private var client: AMap?
+    private var rerouting = false
+    private var retryID = UUID()
+    private var retryTask: Task<Void,Never>?
+    private var weatherTask: Task<Void,Never>?
+    private var accuracy = Double.infinity
+    private var report: [String] = []
+    private var startedBackground: TimeInterval?
+    private var bgFixes = 0
+
+    private func note(_ event: String) {
+        report.append(Date().formatted(date:.omitted,time:.standard) + "  " + event)
+        if report.count > 120 { report.removeFirst() }
+    }
+
+    var testReport: String {
+        let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? ""
+        let header = "SharkOS \(version) · iOS \(UIDevice.current.systemVersion) · 仅本次运行"
+        return ([header] + report).joined(separator:"\n")
+    }
     private var current: Geo?
     private var route: BikeRoute?
     private var planning: Task<Void,Never>?
@@ -42,18 +91,19 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
         location.delegate = self
         location.activityType = .fitness
         location.desiredAccuracy = kCLLocationAccuracyBest
-        #if targetEnvironment(simulator)
-        if ProcessInfo.processInfo.arguments.contains("-route-preview") {
-            cluster.guidance = Guidance(instruction:"模拟路线 · 前方右转进入示例路",detail:"本段余 90 m · 全程余 1.8 km",
-                line:[CGPoint(x:0,y:110), .zero, CGPoint(x:0,y:-90), CGPoint(x:150,y:-90)])
-        }
-        #endif
+        streetMap.changed = { [weak self] in self?.refresh() }
+        voice.problem = { [weak self] error in self?.voiceError = error }
         observer = battery.$value.sink { [weak self] n in
             self?.cluster.battery = n
             self?.refresh()
         }
         clock = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             guard let self else { return }
+            if self.previewing {
+                self.previewTick += 1
+                self.playExample()
+                return
+            }
             if self.recording {
                 self.cluster.seconds = Int(ProcessInfo.processInfo.systemUptime - self.startTime)
                 if let t = self.lastFix, Date().timeIntervalSince(t) > 5 {
@@ -62,14 +112,28 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
             }
             if self.recording || Calendar.current.component(.second, from: Date()) == 0 { self.refresh() }
         }
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-route-preview") {
+            spoken = false
+            preview()
+        }
+        #endif
     }
 
     private func refresh() {
+        if previewing { return }
         var snapshot = cluster
         snapshot.theme = theme
         snapshot.grid = grid
         snapshot.scale = scale
         snapshot.shift = shift
+        if streets, recording, let current {
+            streetMap.update(current,span:mapSpan)
+            snapshot.street = streetMap.frame(at:current,line:cluster.guidance?.line ?? [])
+            let note = snapshot.street == nil && streetMap.status == "街道底图 · 北向上"
+                ? "已超出底图范围，使用路线或轨迹" : streetMap.status
+            if mapStatus != note { mapStatus = note }
+        }
         if demo && !casting && !recording {
             snapshot.demo = true
             snapshot.speed = mockSpeed
@@ -78,8 +142,77 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
         if connected { projection?.offer(frame) }
     }
 
+    private func reloadMap() {
+        streetMap.cancel()
+        mapStatus = ""
+        refresh()
+    }
+
+    func becameActive() {
+        if let start = startedBackground {
+            let elapsed = Int(ProcessInfo.processInfo.systemUptime-start)
+            note("返回前台，后台 \(elapsed) 秒，收到 \(bgFixes) 次定位")
+            startedBackground = nil
+        }
+        if let t = lastFix, recording && Date().timeIntervalSince(t) > 5 { loseFix() }
+        if recording { refresh() }
+    }
+
+    func testVoice() {
+        voiceError = ""
+        voice.say("语音测试。前方五十米，右转进入示例路。")
+    }
+
+    func preview() {
+        guard !recording && !casting else { return }
+        demo = false
+        grid = false
+        previewTick = 0
+        previewing = true
+        note("开始离线演示")
+        cues = VoiceCues()
+        let a = Geo(104,30), b = Geo(104,30.0016), c = Geo(104.002,30.0016)
+        previewTrip = try? BikeRoute(legs:[
+            .init(message:"沿示例公园直行，在演示路右转",points:[a,b],action:"右转进入演示路"),
+            .init(message:"沿演示路直行，前往目的地",points:[b,c])
+        ],origin:a)
+        playExample()
+    }
+
+    func stopPreview() {
+        guard previewing else { return }
+        previewing = false
+        note("退出离线演示")
+        voice.stop()
+        previewTrip = nil
+        cues = VoiceCues()
+        refresh()
+    }
+
+    private func playExample() {
+        let t = previewTick
+        if t >= 38 { stopPreview(); return }
+        let x = min(1,Double(max(0,t-16))/17)
+        let y = min(1,Double(t)/16)
+        let detour = (21...25).contains(t)
+        let here = Geo(104+0.002*x,30+0.0016*y+(detour ? 0.0008 : 0))
+        guard var guide = previewTrip?.guidance(at:here) else { return }
+        if detour { guide.detail = "模拟偏航 · 即将回到路线" }
+        if spoken, let prompt = cues.next(guide) { voice.say(t == 0 ? "模拟导航。"+prompt : prompt) }
+        var snapshot = Cluster()
+        snapshot.theme = theme
+        snapshot.demo = true
+        snapshot.seconds = t
+        snapshot.speed = guide.arrived ? 0 : 40
+        snapshot.distance = 178*y+193*x
+        snapshot.guidance = guide
+        snapshot.street = StreetMap.example(guide.line,position:CGPoint(x:303+193*x,y:92+178*(1-y)-(detour ? 89 : 0)))
+        frame = snapshot.render()
+    }
+
     func cast() {
         guard !casting else { return }
+        stopPreview()
         demo = false
         casting = true
         UIApplication.shared.isIdleTimerDisabled = true
@@ -92,15 +225,18 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
             self.cluster.height = display.height
             self.connected = true
             self.status = "投屏中 · \(display.width)×\(display.height) · 上限 \(min(display.fps,10)) FPS"
+            self.note(self.status)
             self.refresh()
         }, failed: { [weak self, weak session] message in
             guard let self, let session, self.projection === session else { return }
             self.disconnect()
+            self.note("仪表连接失败或中断")
             self.status = message
         })
     }
 
     func disconnect() {
+        if casting { note("停止投屏") }
         projection?.stop()
         projection = nil
         connected = false
@@ -111,6 +247,7 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     func begin() {
         guard !recording else { return }
+        stopPreview()
         if location.authorizationStatus == .notDetermined {
             awaitingPermission = true
             gps = "等待定位授权"
@@ -133,6 +270,7 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
         csv = "unix_time,latitude,longitude,accuracy_m,speed_kmh,distance_m\n"
         startTime = ProcessInfo.processInfo.systemUptime
         recording = true
+        note(background ? "开始 GPS 记录，允许后台" : "开始 GPS 记录，仅前台")
         gps = "等待 GPS 定位"
         UIApplication.shared.isIdleTimerDisabled = true
         location.allowsBackgroundLocationUpdates = background
@@ -157,8 +295,12 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
         guard recording else { return }
         location.stopUpdatingLocation()
         location.allowsBackgroundLocationUpdates = false
+        streetMap.cancel()
+        mapStatus = ""
+        current = nil
         endRoute()
         recording = false
+        note("结束 GPS 记录")
         UIApplication.shared.isIdleTimerDisabled = casting
         cluster.speed = nil
         gps = "本次没有有效定位"
@@ -174,13 +316,30 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     func enteredBackground() {
-        guard !background || !recording else { return }
+        stopPreview()
+        streetMap.cancel(clear:false)
+        if background && recording {
+            startedBackground = ProcessInfo.processInfo.systemUptime
+            bgFixes = 0
+            note("进入后台骑行")
+            return
+        }
         disconnect()
         finish()
         battery.stop()
     }
 
     func endRoute() {
+        cancelRetry()
+        weatherTask?.cancel()
+        weatherTask = nil
+        cluster.weather = nil
+        forecast = ""
+        voice.stop()
+        cues = VoiceCues()
+        gate = ReplanGate()
+        client = nil
+        destination = nil
         planID = UUID()
         planning?.cancel()
         planning = nil
@@ -205,13 +364,69 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
                 let result = try await AMap(key:key).plan(from:current,to:place)
                 guard let self, self.planID == id else { return }
                 self.route = result
+                self.note("电动车算路成功")
+                self.client = AMap(key:key)
+                self.destination = place
+                if let district = place.district, !district.isEmpty {
+                    self.loadWeather(district,id:id,key:key)
+                }
                 self.navigation = "前往 " + place.title
                 self.updateGuide()
                 self.refresh()
             } catch {
                 guard let self, self.planID == id else { return }
                 self.guiding = false
+                self.note("电动车算路失败")
                 self.navigation = (error as? RouteError)?.message ?? "规划失败，请检查网络后重试"
+            }
+        }
+    }
+
+    private func loadWeather(_ district: String, id: UUID, key: String) {
+        weatherTask = Task { @MainActor [weak self] in
+            let result = try? await AMap(key:key).weather(in:district)
+            guard let self, self.planID == id else { return }
+            self.cluster.weather = result
+            self.forecast = result.map { "目的地天气 · " + $0 } ?? "目的地天气暂不可用"
+            self.refresh()
+        }
+    }
+
+    private func cancelRetry() {
+        retryID = UUID()
+        retryTask?.cancel()
+        retryTask = nil
+        if rerouting, let destination { navigation = "前往 " + destination.title }
+        rerouting = false
+    }
+
+    private func retryRoute(from fix: Geo) {
+        guard let client, let destination, !rerouting else { return }
+        let id = UUID()
+        retryID = id
+        rerouting = true
+        note("偏航触发重算")
+        navigation = "正在重新规划…"
+        if spoken { voice.say("正在重新规划路线") }
+        retryTask = Task { @MainActor [weak self] in
+            do {
+                let result = try await client.plan(from:fix,to:destination)
+                guard let self, id == self.retryID else { return }
+                self.rerouting = false
+                self.route = result
+                self.navigation = "已重算 · " + destination.title
+                self.note("重算成功")
+                self.cues = VoiceCues()
+                self.updateGuide()
+                self.refresh()
+            } catch {
+                guard let self, id == self.retryID else { return }
+                self.rerouting = false
+                self.navigation = "重算失败，保留原路线，持续偏航时将重试"
+                self.note("重算失败")
+                if self.spoken { self.voice.say("重算失败，请确认网络和路线") }
+                self.updateGuide()
+                self.refresh()
             }
         }
     }
@@ -219,7 +434,17 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
     private func updateGuide() {
         guard route != nil else { return }
         if let current, let lastFix, abs(lastFix.timeIntervalSinceNow) < 5 {
-            cluster.guidance = route?.guidance(at:current)
+            guard var guide = route?.guidance(at:current) else { return }
+            if !guide.offRoute && rerouting { cancelRetry() }
+            if spoken, let prompt = cues.next(guide) { voice.say(prompt) }
+            if autoPlan && !rerouting && gate.check(offRoute:guide.offRoute, accuracy:accuracy,
+                                                     now:lastFix.timeIntervalSince1970) {
+                retryRoute(from:current)
+            }
+            if guide.offRoute && autoPlan {
+                guide.detail = rerouting ? "正在重新规划…" : "等待精确定位或重试"
+            }
+            cluster.guidance = guide
         } else {
             cluster.guidance = Guidance(instruction:"等待有效定位",detail:"引导已暂停")
         }
@@ -244,7 +469,9 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
             let d = previous.map { fix.distance(from: $0) } ?? 0
             if dt > 0 && dt < 15 && d/dt > 50 { continue }
             lastFix = fix.timestamp
+            if startedBackground != nil { bgFixes += 1 }
             current = Geo(fix.coordinate.longitude,fix.coordinate.latitude)
+            accuracy = fix.horizontalAccuracy
             updateGuide()
             gps = "GPS 精度 ±\(Int(fix.horizontalAccuracy)) m"
             cluster.speed = (0...50).contains(fix.speed) ? fix.speed*3.6 : nil

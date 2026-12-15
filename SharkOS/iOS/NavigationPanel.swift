@@ -12,6 +12,8 @@ struct NavigationPanel: View {
 
     var body: some View {
         Section {
+            Toggle("持续偏航时自动重算",isOn:$ride.autoPlan)
+            Text("开启后，偏航时会向高德重新提交当前位置、目的地和路线采样点。重算至少间隔 45 秒，可能消耗接口配额。").font(.caption)
             TextField("城市 + 目的地名称", text:$keyword)
                 .onChange(of:keyword) { _ in resetSearch() }
             Button("在高德 App 搜索（手机端）") {
@@ -43,10 +45,11 @@ struct NavigationPanel: View {
                 }
             }
             if !ride.navigation.isEmpty { Text(ride.navigation) }
+            if !ride.forecast.isEmpty { Text(ride.forecast).font(.footnote) }
             if ride.guiding { Button("结束路线引导") { ride.endRoute() } }
         } header: { Text("高德电动车导航 · 实验") }
         footer: {
-            Text("手机搜索会切到高德，不投送高德画面。仪表引导需先记录 GPS，输入 Key 搜索，再点地点算路。搜索词、算路起终点和路线采样点将发送至高德。显示路线示意和分段提示，偏航请停车重算。")
+            Text("手机搜索会切到高德，不投送高德画面。仪表引导需先记录 GPS，输入 Key 搜索，再点地点算路。搜索词、算路起终点、路线采样点和目的地区划会发送至高德。关闭自动重算后可停车重新选择目的地。")
         }
     }
 

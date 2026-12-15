@@ -24,6 +24,33 @@ struct RouteSmoke {
         _ = resumed.guidance(at:origin)
         precondition(!resumed.guidance(at:Geo(104.0003,30.01)).offRoute)
         precondition((try? AMap.parse([:])) == nil)
-        print("Route parsing, progress, turn, deviation, arrival and malformed data passed")
+        var gate = ReplanGate()
+        for t in [0,1,2,3] {
+            precondition(!gate.check(offRoute:true,accuracy:8,now:Double(t)))
+        }
+        precondition(!gate.check(offRoute:true,accuracy:40,now:4))
+        for t in 5...60 {
+            let shouldRequest = gate.check(offRoute:true,accuracy:8,now:Double(t))
+            precondition(shouldRequest == (t == 9 || t == 54))
+        }
+        var jitter = ReplanGate()
+        for t in 0...20 {
+            precondition(!jitter.check(offRoute:t%4 != 0,accuracy:10,now:Double(t)))
+        }
+        var cues = VoiceCues()
+        var prompt = Guidance(instruction:"直行",detail:"",meters:120,action:"右转")
+        precondition(cues.next(prompt) == "直行")
+        precondition(cues.next(prompt) == nil)
+        prompt.meters = 45
+        precondition(cues.next(prompt)?.contains("右转") == true)
+        precondition(cues.next(prompt) == nil)
+        prompt.offRoute = true
+        precondition(cues.next(prompt) != nil)
+        precondition(cues.next(prompt) == nil)
+        prompt.offRoute = false
+        prompt.arrived = true
+        precondition(cues.next(prompt) != nil)
+        precondition(cues.next(prompt) == nil)
+        print("Route parsing, progress, turn, deviation, arrival, voice, reroute cooldown and malformed data passed")
     }
 }

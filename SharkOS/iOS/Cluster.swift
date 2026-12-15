@@ -8,6 +8,8 @@ struct Cluster {
     var seconds = 0
     var battery: Int?
     var guidance: Guidance?
+    var street: StreetFrame?
+    var weather: String?
     var trace: [CGPoint] = []
     var theme = 0
     var grid = false
@@ -59,6 +61,44 @@ struct Cluster {
             label("1 / 8 / 16 / 32 px", 480, 193, 21, tint, center: true)
             return
         }
+        if let street {
+            let rect = CGRect(origin:CGPoint(x:332,y:0),size:StreetMap.size)
+            c.saveGState()
+            c.clip(to:rect)
+            street.image.draw(in:rect)
+            c.translateBy(x:rect.minX,y:0)
+            if street.path.count > 1 {
+                c.setLineJoin(.round)
+                c.setLineCap(.round)
+                for (color,weight) in [(UIColor.black,CGFloat(12)),(tint,CGFloat(7))] {
+                    c.setStrokeColor(color.cgColor)
+                    c.setLineWidth(weight)
+                    c.addLines(between:street.path)
+                    c.strokePath()
+                }
+            }
+            for (color,r) in [(UIColor.white,CGFloat(13)),(UIColor.systemBlue,CGFloat(9))] {
+                c.setFillColor(color.cgColor)
+                c.fillEllipse(in:CGRect(x:street.point.x-r,y:street.point.y-r,width:2*r,height:2*r))
+            }
+            c.restoreGState()
+            label(demo ? "模拟导航" : "SHARK  Ⅱ",22,19,21,tint)
+            label(Date().formatted(date:.omitted,time:.shortened),245,20,19,muted,center:true)
+            label(speed.map { String(format:"%.0f",$0) } ?? "–",20,44,72)
+            label("km/h",166,89,19,muted)
+            let text = guidance?.instruction ?? "自由骑行 · 北向上"
+            let attrs: [NSAttributedString.Key:Any] = [
+                .font:UIFont.boldSystemFont(ofSize:24),
+                .foregroundColor:guidance?.offRoute == true ? UIColor.orange : UIColor.white
+            ]
+            (text as NSString).draw(with:CGRect(x:21,y:137,width:292,height:93),
+                options:[.usesLineFragmentOrigin,.truncatesLastVisibleLine],attributes:attrs,context:nil)
+            label(guidance?.detail ?? "正在记录 GPS 轨迹",21,237,18,tint)
+            label(String(format:"%.2f km    %02d:%02d",distance/1000,seconds/60,seconds%60),21,278,21)
+            label("电量 " + (battery.map { "\($0)%" } ?? "–"),21,319,17,muted)
+            if let weather { label("目的地 " + String(weather.prefix(9)),128,319,16,muted) }
+            return
+        }
         panel.setFill()
         UIBezierPath(roundedRect: CGRect(x: 400, y: 20, width: 540, height: 328), cornerRadius: 24).fill()
         for i in 0...80 {
@@ -81,7 +121,7 @@ struct Cluster {
         label(speed.map { String(format: "%.0f", $0) } ?? "–", 202, 122, 104, center: true)
         label("km/h", 202, 237, 22, muted, center: true)
         label("SHARK  /  Ⅱ", 202, 300, 26, tint, center: true)
-        label(guidance == nil ? "骑行轨迹" : "高德 · 电动车路线", 425, 40, 22, tint)
+        label(guidance == nil ? "骑行轨迹" : "高德 · 路线示意", 425, 40, 22, tint)
         label(Date().formatted(date: .omitted, time: .shortened), 850, 40, 22, center: true)
         if let guide = guidance {
             let attrs: [NSAttributedString.Key:Any] = [

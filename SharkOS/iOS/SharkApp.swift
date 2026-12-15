@@ -16,6 +16,8 @@ struct SharkApp: App {
         .onChange(of: phase) { state in
             if state == .background {
                 ride.enteredBackground()
+            } else if state == .active {
+                ride.becameActive()
             }
         }
     }
@@ -41,10 +43,16 @@ struct Dashboard: View {
                         }.pickerStyle(.segmented)
                         Button(ride.casting ? "停止投屏" : "连接雅迪仪表") {
                             if ride.casting { ride.disconnect() } else { ride.cast() }
-                        }.buttonStyle(.borderedProminent).frame(maxWidth: .infinity)
+                        }.buttonStyle(.borderedProminent).foregroundColor(.black).frame(maxWidth: .infinity)
+                        if !ride.recording && !ride.casting {
+                            Button(ride.previewing ? "退出演示" : "导航演示 · 38 秒") {
+                                if ride.previewing { ride.stopPreview() } else { ride.preview() }
+                            }
+                        }
                         Text(ride.status).font(.footnote)
                     } header: { Text("白鲨二代   /   6 寸 · 1.28") }
-                    footer: { Text("先停止其他投屏应用。点表盘可放大。") }
+                    footer: { Text(ride.previewing ? "离线模拟 · 不联网、不投屏，含偏航与回归路线。" : "先停止其他投屏应用。点表盘可放大。") }
+                    MediaPanel(ride:ride)
                     Section("GPS 骑行") {
                         Toggle("锁屏后继续骑行和投屏", isOn:$ride.background)
                             .disabled(ride.recording)
@@ -65,14 +73,18 @@ struct Dashboard: View {
                         Text("上下偏移 \(Int(ride.shift)) px")
                         Slider(value: $ride.shift, in: -60...60, step: 1)
                         Button("恢复默认") { ride.scale = 1; ride.shift = 0; ride.grid = false }
-                    }
-                    if !ride.recording && !ride.casting {
+                    }.disabled(ride.previewing)
+                    if !ride.recording && !ride.casting && !ride.previewing {
                         Section("仅手机预览") {
                             Toggle("模拟车速", isOn: $ride.demo)
                             if ride.demo { Slider(value: $ride.mockSpeed, in: 0...80, step: 1) }
                         }
                     }
                     BatteryPanel(battery: ride.battery)
+                    Section("联合测试") {
+                        ShareLink(item:ride.testReport) { Label("分享测试摘要",systemImage:"square.and.arrow.up") }
+                        Text("记录投屏协商、后台时长、定位次数与算路状态，不含坐标、地点、密钥或蓝牙设备名称。").font(.caption)
+                    }
                 }
             }
             .navigationTitle("SharkOS")
@@ -83,6 +95,26 @@ struct Dashboard: View {
                     Image(uiImage: ride.frame).resizable().scaledToFit()
                 }.onTapGesture { expanded = false }
             }
+        }
+    }
+}
+
+struct MediaPanel: View {
+    @ObservedObject var ride: Ride
+    var body: some View {
+        Section("地图和声音") {
+            Toggle("街道底图", isOn:$ride.streets)
+            if ride.streets {
+                Picker("地图范围",selection:$ride.mapSpan) {
+                    Text("近").tag(450.0)
+                    Text("中").tag(750.0)
+                    Text("远").tag(1200.0)
+                }.pickerStyle(.segmented)
+                Text(ride.mapStatus.isEmpty ? "GPS 记录时加载系统地图，地图服务会收到附近区域。锁屏或断网时可回退到路线示意。" : ride.mapStatus).font(.caption)
+            }
+            Toggle("普通话语音提示",isOn:$ride.spoken)
+            if ride.spoken { Button("试听导航语音") { ride.testVoice() } }
+            if !ride.voiceError.isEmpty { Text(ride.voiceError).font(.footnote) }
         }
     }
 }

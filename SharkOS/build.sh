@@ -9,11 +9,11 @@ python3 - "$app" <<'PY'
 import pathlib, plistlib, sys
 app = pathlib.Path(sys.argv[1])
 info = dict(CFBundleIdentifier="com.sharkos.rider.dash6", CFBundleDisplayName="SharkOS",
-            CFBundleExecutable="SharkOS", CFBundleName="SharkOS", CFBundleVersion="4",
-            UIBackgroundModes=["location","bluetooth-central"],
+            CFBundleExecutable="SharkOS", CFBundleName="SharkOS", CFBundleVersion="5",
+            UIBackgroundModes=["location","bluetooth-central","audio"],
             UIApplicationSceneManifest=dict(UIApplicationSupportsMultipleScenes=False),
             CFBundleIcons=dict(CFBundlePrimaryIcon=dict(CFBundleIconFiles=["Shark60"])),
-            CFBundleShortVersionString="0.2.0", CFBundlePackageType="APPL",
+            CFBundleShortVersionString="0.3.0", CFBundlePackageType="APPL",
             CFBundleInfoDictionaryVersion="6.0", CFBundleDevelopmentRegion="zh-Hans",
             CFBundleSupportedPlatforms=["iPhoneOS"], MinimumOSVersion="16.0",
             UIDeviceFamily=[1], LSRequiresIPhoneOS=True, UILaunchScreen={},
@@ -49,9 +49,12 @@ if [[ "$sdk" == iphonesimulator ]]; then
   sleep 6
   kill -0 "${launch##* }"
   xcrun simctl io "$device" screenshot SharkOS-simulator.png
+  sleep 35
+  kill -0 "$(echo "$launch" | awk '{print $NF}')"
+  xcrun simctl io "$device" screenshot SharkOS-after-preview.png
   exit 0
 fi
 xcrun lipo "$app/SharkOS" -verify_arch arm64
-ditto -c -k --keepParent "$stage/Payload" SharkOS-0.2.0-unsigned.ipa
-unzip -t SharkOS-0.2.0-unsigned.ipa
-shasum -a 256 SharkOS-0.2.0-unsigned.ipa
+ditto -c -k --keepParent "$stage/Payload" SharkOS-0.3.0-unsigned.ipa
+unzip -t SharkOS-0.3.0-unsigned.ipa
+shasum -a 256 SharkOS-0.3.0-unsigned.ipa
