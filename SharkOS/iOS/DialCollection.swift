@@ -186,7 +186,6 @@ extension SportsFace {
                 }
             }
             ring(x,y,82,0,.pi*2,1,muted.withAlphaComponent(0.30))
-            type(speed ? "km/h" : "%",x,y-52,19,brass,.semibold,.middle)
             if (speed ? cluster.speed != nil : cluster.battery != nil) {
                 let a = start+sweep*value
                 stroke([radial(x,y,-29,a),radial(x,y,132,a)],base,8)
@@ -197,7 +196,7 @@ extension SportsFace {
             disc(x,y,6,cream)
             box(x-61,y+65,122,46,base,9)
             type(speed ? speedText : charge,x,y+88,39,cream,.bold,.middle,limit:114)
-            type(speed ? "车速" : "蓝牙电量",x,y+132,18,muted,.semibold,.middle)
+            type(speed ? "车速  km/h" : "蓝牙电量",x,y+132,18,brass,.semibold,.middle)
         }
         gauge(187,progress,true)
         gauge(773,energy,false)
@@ -279,7 +278,10 @@ extension SportsFace {
                 polygon(path,[UIColor(rgb:0x45295a),UIColor(rgb:0x291e47),night][layer])
             }
         }
+        c.saveGState()
+        c.clip(to:CGRect(x:0,y:horizon,width:960,height:368-horizon))
         fade(UIColor(rgb:0x291742),night,point(480,horizon),point(480,368))
+        c.restoreGState()
         for i in -12...12 {
             let x = CGFloat(i)
             stroke([point(480+x*13,horizon),point(480+x*132,368)],pink.withAlphaComponent(0.33),1.4)
@@ -294,7 +296,9 @@ extension SportsFace {
             for i in 0...4 {
                 let t = CGFloat(i*i)*6+4
                 let length = t*0.35
-                stroke([point(480+side*(t+16),horizon+t),point(480+side*(t+length+16),horizon+t+length)],snow,1+t/21)
+                let from = point(480+side*(1.35*t+25),horizon+t)
+                let to = point(480+side*(1.35*(t+length)+25),horizon+t+length)
+                stroke([from,to],snow,1+t/21)
             }
         }
         glow(480,165,177,night.withAlphaComponent(0.93))
@@ -357,7 +361,7 @@ extension SportsFace {
         for (i,digit) in digits.enumerated() {
             segmentDigit(digit,x:310-CGFloat(digits.count-1-i)*133+(digits.count == 3 ? 58 : 0),y:73,color:amber)
         }
-        type("km/h",541,243,21,amber,.heavy,.right,slant:true)
+        type("km/h",551,243,21,amber,.heavy,.right,slant:true)
         for i in 0..<32 {
             box(43,270-CGFloat(i)*7.3,42,5,CGFloat(i)/32 < progress ? amber : off)
         }
