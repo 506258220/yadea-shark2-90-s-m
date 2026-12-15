@@ -9,6 +9,7 @@ final class Battery: NSObject, ObservableObject, CBCentralManagerDelegate, CBPer
     @Published var value: Int?
     private var manager: CBCentralManager?
     private var selected: CBPeripheral?
+    var active: Bool { selected != nil || scanning }
     private var timeout: Timer?
     private let service = CBUUID(string: "180F")
     private let level = CBUUID(string: "2A19")

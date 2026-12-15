@@ -11,7 +11,7 @@ struct CarPlayPanel: View {
     @State private var showReceiver = false
     @State private var feedback = ""
     @State private var pending: Destination?
-    private enum Destination { case external, embedded }
+    private enum Destination { case external, embedded, stopExternal }
 
     var body: some View {
         List {
@@ -19,7 +19,7 @@ struct CarPlayPanel: View {
                 Button { request(.external) } label: {
                     Label("启动 CarWithin", systemImage:"arrow.up.forward.app.fill")
                 }
-                Button("停止 CarWithin 投屏") { send("stop") }
+                Button("停止 CarWithin 投屏") { request(.stopExternal) }
             } header: { Text("使用已安装的 CarWithin") }
             footer: { Text("跳转到 CarWithin，沿用它的认证和预设。请先让 iPhone 加入仪表热点。") }
 
@@ -70,10 +70,10 @@ struct CarPlayPanel: View {
                 feedback = ready ? "移除失败，请重试。" : ""
             }
         }
-        .alert("切换到 CarPlay？", isPresented:Binding(
+        .alert("切换投屏应用？", isPresented:Binding(
             get:{ pending != nil }, set:{ if !$0 { pending = nil } }
         ), presenting:pending) { destination in
-            Button("结束当前骑行并切换") { activate(destination) }
+            Button("停止当前任务并切换") { activate(destination) }
             Button("取消",role:.cancel) {}
         } message: { _ in
             Text("将停止 SharkOS 投屏和蓝牙读取，结束 GPS 记录并尝试保存轨迹。")
@@ -86,7 +86,12 @@ struct CarPlayPanel: View {
     private func reload() { ready = (try? AccessoryIdentityStore.load()) != nil }
 
     private func request(_ destination: Destination) {
-        if ride.recording || ride.casting { pending = destination }
+        if destination != .embedded, let url = URL(string:"carwithin://start"),
+           !UIApplication.shared.canOpenURL(url) {
+            feedback = "未找到 CarWithin，请先安装或选择内置接收器。"
+            return
+        }
+        if ride.recording || ride.casting || ride.battery.active { pending = destination }
         else { activate(destination) }
     }
 
@@ -113,7 +118,7 @@ struct CarPlayPanel: View {
         ride.finish()
         ride.battery.stop()
         if destination == .embedded { showReceiver = true }
-        else { send("start") }
+        else { send(destination == .stopExternal ? "stop" : "start") }
     }
 
     private func send(_ command: String) {

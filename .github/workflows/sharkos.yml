@@ -27,6 +27,13 @@ jobs:
           path: SharkOS-0.5.0-unsigned.ipa
           if-no-files-found: error
           retention-days: 7
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - name: Launch SharkOS on an iPhone simulator
         run: bash SharkOS/build.sh simulator
       - uses: actions/upload-artifact@v4
@@ -39,5 +46,6 @@ jobs:
             SharkOS-Waiting.png
             SharkOS-Navigation.png
             SharkOS-CarPlay.png
+            SharkOS-Panel.png
           if-no-files-found: error
           retention-days: 7

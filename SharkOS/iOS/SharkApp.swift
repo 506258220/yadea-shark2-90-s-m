@@ -11,7 +11,8 @@ struct SharkApp: App {
         WindowGroup {
             Group {
                 #if targetEnvironment(simulator)
-                if ProcessInfo.processInfo.arguments.contains("-receiver-preview") {
+                if ProcessInfo.processInfo.arguments.contains("-receiver-preview") ||
+                    ProcessInfo.processInfo.arguments.contains("-panel-preview") {
                     NavigationStack { CarPlayPanel(ride:ride) }
                 } else {
                     Dashboard(ride:ride)

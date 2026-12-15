@@ -33,7 +33,7 @@ info.update(CFBundleIdentifier="$(PRODUCT_BUNDLE_IDENTIFIER)", CFBundleDisplayNa
             UIApplicationSceneManifest=dict(UIApplicationSupportsMultipleScenes=False),
             CFBundleShortVersionString="0.5.0", CFBundlePackageType="APPL",
             CFBundleInfoDictionaryVersion="6.0", CFBundleDevelopmentRegion="zh-Hans",
-            SharkEmbeddedReceiver=True, UILaunchScreen={},
+            SharkEmbeddedReceiver=True, UILaunchScreen={}, LSApplicationQueriesSchemes=["carwithin"],
             UISupportedInterfaceOrientations=["UIInterfaceOrientationPortrait",
                 "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"],
             NSLocalNetworkUsageDescription="连接雅迪仪表、发送表盘或 CarPlay 画面，按需提供局域网预览。",

@@ -9,13 +9,15 @@ swift SharkOS/Icon.swift "$stage"
 python3 SharkOS/prepare.py "$stage"
 sdk=iphoneos
 destination='generic/platform=iOS'
+optimization=-O
 if [[ "${1:-}" == simulator ]]; then
   sdk=iphonesimulator
   destination='generic/platform=iOS Simulator'
+  optimization=-Onone
 fi
 if ! xcodebuild -quiet -project "$stage/project/TDSCarKit.xcodeproj" -scheme TDSCarKit \
     -configuration Release -sdk "$sdk" -destination "$destination" \
-    -derivedDataPath "$stage/build" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build \
+    -derivedDataPath "$stage/build" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 SWIFT_OPTIMIZATION_LEVEL="$optimization" build \
     > "$stage/build.log" 2>&1; then
   grep -i -E 'error:|undefined symbol|not found' "$stage/build.log" | head -50 || true
   tail -25 "$stage/build.log" | cut -c1-300
@@ -57,6 +59,10 @@ if [[ "$sdk" == iphonesimulator ]]; then
   sleep 35
   kill -0 "$pid"
   xcrun simctl io "$device" screenshot SharkOS-after-preview.png
+  xcrun simctl terminate "$device" com.sharkos.rider.dash6
+  xcrun simctl launch "$device" com.sharkos.rider.dash6 -panel-preview -AppleLanguages '(zh-Hans)'
+  sleep 4
+  xcrun simctl io "$device" screenshot SharkOS-Panel.png
   xcrun simctl terminate "$device" com.sharkos.rider.dash6
   launch="$(xcrun simctl launch --stderr="$stage/stderr.txt" "$device" com.sharkos.rider.dash6 -receiver-preview -AppleLanguages '(zh-Hans)')"
   sleep 7

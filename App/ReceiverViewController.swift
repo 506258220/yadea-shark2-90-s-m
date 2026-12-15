@@ -19,6 +19,10 @@ import UniformTypeIdentifiers
 import Security
 
 final class ReceiverViewController: UIViewController, CLLocationManagerDelegate {
+    private var embeddedInShark: Bool {
+        Bundle.main.object(forInfoDictionaryKey: "SharkEmbeddedReceiver") as? Bool == true
+    }
+
     private let receiver = NativeReceiver()
     private let antBMS = ANTBMSController()
     private let bluetooth = BLEBootstrap()
@@ -1161,10 +1165,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         mirrorRow.layer.cornerCurve = .continuous
         let mirrorTap = UITapGestureRecognizer(target: self, action: #selector(triggerYadeaMirrorPicker))
         mirrorRow.addGestureRecognizer(mirrorTap)
-        if Bundle.main.builtInPlugInsURL.map({ FileManager.default.fileExists(atPath:
-            $0.appendingPathComponent("TDSCarKitBroadcast.appex").path) }) == true {
-            yadeaCard.addArrangedSubview(mirrorRow)
-        }
+        if !embeddedInShark { yadeaCard.addArrangedSubview(mirrorRow) }
         #endif
         stack.addArrangedSubview(yadeaCard)
 
@@ -1527,7 +1528,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         yadeaMirrorBridge.onLog = { [weak self] line in
             self?.log(line)
         }
-        yadeaMirrorBridge.start()
+        if !embeddedInShark { yadeaMirrorBridge.start() }
         yadeaBLE.onLog = { [weak self] line in
             self?.log(line)
         }
@@ -3910,7 +3911,12 @@ extension ReceiverViewController {
     }
 
     private func aboutLinks() -> [SettingsRow] {
-        [
+        if embeddedInShark {
+            return [.externalLink(CWL("GitHub 项目"), icon: ("chevron.left.forwardslash.chevron.right", .systemIndigo)) {
+                UIApplication.shared.open(Self.projectURL)
+            }]
+        }
+        return [
             .externalLink(CWL("GitHub 项目"), icon: ("chevron.left.forwardslash.chevron.right", .systemIndigo)) {
                 UIApplication.shared.open(Self.projectURL)
             },
@@ -3971,7 +3977,7 @@ extension ReceiverViewController {
     }
 
     private func checkForUpdates(manual: Bool = true) {
-        guard Bundle.main.object(forInfoDictionaryKey: "SharkEmbeddedReceiver") == nil else { return }
+        guard !embeddedInShark else { return }
         guard UIApplication.shared.applicationState == .active, !checkingForUpdates else { return }
         if !manual {
             guard canAutomaticallyCheckUpdates, AppUpdatePolicy().shouldCheck() else { return }
@@ -4418,6 +4424,7 @@ extension ReceiverViewController {
     }
 
     private func projectionActivitySettingsRow() -> [SettingsRow] {
+        guard !embeddedInShark else { return [] }
         #if os(iOS) && !targetEnvironment(macCatalyst)
         if #available(iOS 16.2, *) {
             return [.page(CWL("灵动岛与实时活动"), icon: ("capsule.fill", .systemIndigo)) { [unowned self] in
