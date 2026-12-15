@@ -30,28 +30,44 @@ struct Dashboard: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                HStack(spacing:6) {
+                    ForEach(0..<3,id:\.self) { i in
+                        Rectangle().fill(i == 2 ? Color.orange : Color(Cluster.colors[ride.theme]))
+                            .frame(width:5,height:17).transformEffect(CGAffineTransform(a:1,b:0,c:-0.33,d:1,tx:3,ty:0))
+                    }
+                    Text("SharkOS").font(.system(size:22,weight:.black)).italic()
+                    Spacer()
+                    Text("白鲨二代    /    6″").font(.subheadline.bold()).foregroundStyle(.secondary)
+                }.padding(.horizontal,23).padding(.vertical,12)
                 Image(uiImage: ride.frame).resizable().scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: 15))
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius:14).stroke(.white.opacity(0.13)))
                     .padding(.horizontal, 12)
                     .onTapGesture { expanded = true }
                 List {
                     Section {
                         Picker("仪表配色", selection: $ride.theme) {
-                            Text("极光绿").tag(0)
+                            Text("冰蓝竞速").tag(0)
                             Text("熔岩橙").tag(1)
-                            Text("冰川蓝").tag(2)
+                            Text("极光绿").tag(2)
                         }.pickerStyle(.segmented)
+                        if !ride.recording && !ride.casting && !ride.previewing {
+                            Toggle("运动表盘演示",isOn:$ride.demo)
+                            if ride.demo {
+                                Slider(value:$ride.mockSpeed,in:0...80,step:1)
+                                Text("仅本机预览，车速和行程数据均为模拟。").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
                         Button(ride.casting ? "停止投屏" : "连接雅迪仪表") {
                             if ride.casting { ride.disconnect() } else { ride.cast() }
-                        }.buttonStyle(.borderedProminent).foregroundColor(.black).frame(maxWidth: .infinity)
+                        }.buttonStyle(ConnectButtonStyle())
                         if !ride.recording && !ride.casting {
                             Button(ride.previewing ? "退出演示" : "导航演示 · 38 秒") {
                                 if ride.previewing { ride.stopPreview() } else { ride.preview() }
                             }
                         }
-                        Text(ride.status).font(.footnote)
-                    } header: { Text("白鲨二代   /   6 寸 · 1.28") }
-                    footer: { Text(ride.previewing ? "离线模拟 · 不联网、不投屏，含偏航与回归路线。" : "先停止其他投屏应用。点表盘可放大。") }
+                        if !ride.previewing { Text(ride.status).font(.footnote).foregroundStyle(.secondary) }
+                    } footer: { Text(ride.previewing ? "离线模拟 · 不联网、不投屏，含偏航与回归路线。" : "先停止其他投屏应用。点表盘可放大。") }
                     MediaPanel(ride:ride)
                     Section("GPS 骑行") {
                         Toggle("锁屏后继续骑行和投屏", isOn:$ride.background)
@@ -74,21 +90,15 @@ struct Dashboard: View {
                         Slider(value: $ride.shift, in: -60...60, step: 1)
                         Button("恢复默认") { ride.scale = 1; ride.shift = 0; ride.grid = false }
                     }.disabled(ride.previewing)
-                    if !ride.recording && !ride.casting && !ride.previewing {
-                        Section("仅手机预览") {
-                            Toggle("模拟车速", isOn: $ride.demo)
-                            if ride.demo { Slider(value: $ride.mockSpeed, in: 0...80, step: 1) }
-                        }
-                    }
                     BatteryPanel(battery: ride.battery)
                     Section("联合测试") {
                         ShareLink(item:ride.testReport) { Label("分享测试摘要",systemImage:"square.and.arrow.up") }
                         Text("记录投屏协商、后台时长、定位次数与算路状态，不含坐标、地点、密钥或蓝牙设备名称。").font(.caption)
                     }
-                }
+                }.scrollContentBackground(.hidden)
             }
-            .navigationTitle("SharkOS")
-            .navigationBarTitleDisplayMode(.inline)
+            .background(Color(red:0.028,green:0.047,blue:0.075))
+            .toolbar(.hidden,for:.navigationBar)
             .fullScreenCover(isPresented: $expanded) {
                 ZStack {
                     Color.black.ignoresSafeArea()
@@ -99,10 +109,21 @@ struct Dashboard: View {
     }
 }
 
+private struct ConnectButtonStyle: ButtonStyle {
+    func makeBody(configuration:Configuration) -> some View {
+        configuration.label.font(.headline).foregroundStyle(.black)
+            .frame(maxWidth:.infinity).padding(.vertical,12)
+            .background(.tint,in:RoundedRectangle(cornerRadius:12))
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
 struct MediaPanel: View {
     @ObservedObject var ride: Ride
     var body: some View {
         Section("地图和声音") {
+            Toggle("骑行时显示轨迹",isOn:$ride.showTrace)
+            Text("默认使用运动表盘。街道底图和导航优先显示，关闭底图并结束路线可恢复。").font(.caption)
             Toggle("街道底图", isOn:$ride.streets)
             if ride.streets {
                 Picker("地图范围",selection:$ride.mapSpan) {

@@ -67,7 +67,13 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
     private var planID = UUID()
     @Published var casting = false
     @Published var file: URL?
-    @Published var theme = 0 { didSet { refresh() } }
+    @Published var theme = 0 {
+        didSet {
+            UserDefaults.standard.set(theme,forKey:"sportsTheme")
+            if previewing { playExample() } else { refresh() }
+        }
+    }
+    @Published var showTrace = false { didSet { refresh() } }
     @Published var grid = false { didSet { refresh() } }
     @Published var scale = 1.0 { didSet { refresh() } }
     @Published var shift = 0.0 { didSet { refresh() } }
@@ -88,6 +94,7 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     override init() {
         super.init()
+        theme = max(0,min(Cluster.colors.count-1,UserDefaults.standard.integer(forKey:"sportsTheme")))
         location.delegate = self
         location.activityType = .fitness
         location.desiredAccuracy = kCLLocationAccuracyBest
@@ -115,15 +122,35 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
         #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-route-preview") {
             spoken = false
+            captureSamples()
             preview()
         }
         #endif
     }
 
+    #if targetEnvironment(simulator)
+    private func captureSamples() {
+        let root = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0]
+        var example = Cluster()
+        example.speed = 42
+        example.demo = true
+        example.peak = 52
+        example.battery = 81
+        example.distance = 21600
+        example.seconds = 1964
+        for (name, image) in [("Sports",example.render()),("Waiting",Cluster().render())] {
+            guard let jpeg = image.jpegData(compressionQuality:0.9),
+                  jpeg.count <= YadeaProtocol.imageHardLimit else { fatalError("JPEG too large") }
+            try! image.pngData()!.write(to:root.appendingPathComponent(name+".png"))
+        }
+    }
+    #endif
+
     private func refresh() {
         if previewing { return }
         var snapshot = cluster
         snapshot.theme = theme
+        snapshot.showTrace = showTrace
         snapshot.grid = grid
         snapshot.scale = scale
         snapshot.shift = shift
@@ -136,7 +163,12 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
         }
         if demo && !casting && !recording {
             snapshot.demo = true
+            snapshot.showTrace = false
             snapshot.speed = mockSpeed
+            snapshot.peak = max(52,mockSpeed)
+            snapshot.battery = 81
+            snapshot.distance = 21600
+            snapshot.seconds = 1964
         }
         frame = snapshot.render()
         if connected { projection?.offer(frame) }
@@ -208,6 +240,12 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
         snapshot.guidance = guide
         snapshot.street = StreetMap.example(guide.line,position:CGPoint(x:303+193*x,y:92+178*(1-y)-(detour ? 89 : 0)))
         frame = snapshot.render()
+        #if targetEnvironment(simulator)
+        if t == 6 {
+            let root = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0]
+            try? frame.pngData()?.write(to:root.appendingPathComponent("Navigation.png"))
+        }
+        #endif
     }
 
     func cast() {

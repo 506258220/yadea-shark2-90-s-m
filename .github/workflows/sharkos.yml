@@ -24,7 +24,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: SharkOS-iPhone
-          path: SharkOS-0.3.0-unsigned.ipa
+          path: SharkOS-0.4.0-unsigned.ipa
           if-no-files-found: error
           retention-days: 7
       - name: Launch SharkOS on an iPhone simulator
@@ -35,5 +35,8 @@ jobs:
           path: |
             SharkOS-simulator.png
             SharkOS-after-preview.png
+            SharkOS-Sports.png
+            SharkOS-Waiting.png
+            SharkOS-Navigation.png
           if-no-files-found: error
           retention-days: 7
