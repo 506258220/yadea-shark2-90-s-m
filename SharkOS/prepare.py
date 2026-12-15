@@ -28,10 +28,10 @@ keys = ("NSBonjourServices", "NSCameraUsageDescription", "NSMicrophoneUsageDescr
         "NSAppTransportSecurity", "NSPhotoLibraryAddUsageDescription", "UTExportedTypeDeclarations")
 info = {k: info[k] for k in keys}
 info.update(CFBundleIdentifier="$(PRODUCT_BUNDLE_IDENTIFIER)", CFBundleDisplayName="SharkOS",
-            CFBundleExecutable="$(EXECUTABLE_NAME)", CFBundleName="SharkOS", CFBundleVersion="8",
+            CFBundleExecutable="$(EXECUTABLE_NAME)", CFBundleName="SharkOS", CFBundleVersion="9",
             UIBackgroundModes=["location", "bluetooth-central", "audio"],
             UIApplicationSceneManifest=dict(UIApplicationSupportsMultipleScenes=False),
-            CFBundleShortVersionString="0.5.0", CFBundlePackageType="APPL",
+            CFBundleShortVersionString="0.5.1", CFBundlePackageType="APPL",
             CFBundleInfoDictionaryVersion="6.0", CFBundleDevelopmentRegion="zh-Hans",
             SharkEmbeddedReceiver=True, UILaunchScreen={}, LSApplicationQueriesSchemes=["carwithin"],
             UISupportedInterfaceOrientations=["UIInterfaceOrientationPortrait",

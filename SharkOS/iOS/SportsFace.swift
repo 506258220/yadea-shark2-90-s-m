@@ -12,20 +12,20 @@ struct SportsFace {
     private let rule = UIColor(rgb:0x26405a)
     private let ink = UIColor(rgb:0x030810)
     private let white = UIColor(rgb:0xf6fbff)
-    private var km: String { String(format:"%.2f",cluster.distance/1000) }
-    private var time: String {
+    var km: String { String(format:"%.2f",cluster.distance/1000) }
+    var time: String {
         let t = cluster.seconds
         return t < 3600 ? String(format:"%02d:%02d",t/60,t%60) : String(format:"%d:%02d:%02d",t/3600,t/60%60,t%60)
     }
-    private var clock: String {
+    var clock: String {
         let parts = Calendar.current.dateComponents([.hour,.minute], from:Date())
         return String(format:"%02d:%02d",parts.hour ?? 0,parts.minute ?? 0)
     }
 
-    private enum Align { case left, middle, right }
+    enum Align { case left, middle, right }
 
     /// Use an optical centre for numbers, with a fixed maximum width for long trips.
-    private func type(_ s: String, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat,
+    func type(_ s: String, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat,
                       _ color: UIColor, _ weight: UIFont.Weight = .bold, _ align: Align = .left,
                       slant: Bool = false, limit: CGFloat = 940, tracking: CGFloat = 0) {
         let font = UIFont.monospacedDigitSystemFont(ofSize:size,weight:weight)
@@ -43,7 +43,7 @@ struct SportsFace {
         c.restoreGState()
     }
 
-    private func stroke(_ points: [CGPoint], _ color: UIColor, _ width: CGFloat = 1) {
+    func stroke(_ points: [CGPoint], _ color: UIColor, _ width: CGFloat = 1) {
         guard points.count > 1 else { return }
         c.setLineWidth(width)
         c.setStrokeColor(color.cgColor)
@@ -52,7 +52,7 @@ struct SportsFace {
         c.strokePath()
     }
 
-    private func polygon(_ points: [CGPoint], _ color: UIColor) {
+    func polygon(_ points: [CGPoint], _ color: UIColor) {
         c.beginPath()
         c.addLines(between:points)
         c.closePath()
@@ -60,7 +60,7 @@ struct SportsFace {
         c.fillPath()
     }
 
-    private func fade(_ first: UIColor, _ last: UIColor, _ a: CGPoint, _ b: CGPoint, radius: CGFloat? = nil) {
+    func fade(_ first: UIColor, _ last: UIColor, _ a: CGPoint, _ b: CGPoint, radius: CGFloat? = nil) {
         guard let g = CGGradient(colorsSpace:CGColorSpaceCreateDeviceRGB(),
                                  colors:[first.cgColor,last.cgColor] as CFArray,locations:nil) else { return }
         if let radius {
@@ -70,7 +70,7 @@ struct SportsFace {
         }
     }
 
-    private func glyph(_ name: String, _ x: CGFloat, _ y: CGFloat, _ color: UIColor, size: CGFloat = 22) {
+    func glyph(_ name: String, _ x: CGFloat, _ y: CGFloat, _ color: UIColor, size: CGFloat = 22) {
         let config = UIImage.SymbolConfiguration(pointSize:size,weight:.semibold)
         guard let icon = UIImage(systemName:name,withConfiguration:config)?.withTintColor(color,renderingMode:.alwaysOriginal) else { return }
         let k = size / max(icon.size.width,icon.size.height)
@@ -311,7 +311,7 @@ struct SportsFace {
     }
 }
 
-private extension UIColor {
+extension UIColor {
     convenience init(rgb: Int) {
         self.init(red:CGFloat((rgb>>16)&255)/255,green:CGFloat((rgb>>8)&255)/255,
                   blue:CGFloat(rgb&255)/255,alpha:1)

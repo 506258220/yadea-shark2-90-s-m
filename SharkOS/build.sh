@@ -43,12 +43,17 @@ if [[ "$sdk" == iphonesimulator ]]; then
   trap diagnose ERR
   launch="$(xcrun simctl launch --stderr="$stage/stderr.txt" "$device" com.sharkos.rider.dash6 -route-preview)"
   pid="$(echo "$launch" | awk '{print $NF}')"
-  for n in {1..40}; do
+  for n in {1..80}; do
     sleep 1
     kill -0 "$pid"
     if [[ -s "$container/Documents/Navigation.png" ]]; then break; fi
   done
   xcrun simctl io "$device" screenshot SharkOS-simulator.png
+  test "$(cat "$container/Documents/DialChecks.txt")" = "84"
+  echo "84 face / color / state encoding checks passed"
+  for sample in Collection apex heritage polar dusk matrix summit; do
+    cp "$container/Documents/$sample.png" "SharkOS-$sample.png"
+  done
   for sample in Sports Waiting Navigation; do
     cp "$container/Documents/$sample.png" "SharkOS-$sample.png"
     bytes="$(stat -f%z "$container/Documents/$sample.jpg")"
@@ -59,6 +64,10 @@ if [[ "$sdk" == iphonesimulator ]]; then
   sleep 35
   kill -0 "$pid"
   xcrun simctl io "$device" screenshot SharkOS-after-preview.png
+  xcrun simctl terminate "$device" com.sharkos.rider.dash6
+  xcrun simctl launch "$device" com.sharkos.rider.dash6 -dial-preview -AppleLanguages '(zh-Hans)'
+  sleep 5
+  xcrun simctl io "$device" screenshot SharkOS-Gallery.png
   xcrun simctl terminate "$device" com.sharkos.rider.dash6
   xcrun simctl launch "$device" com.sharkos.rider.dash6 -panel-preview -AppleLanguages '(zh-Hans)'
   sleep 4
@@ -72,6 +81,6 @@ if [[ "$sdk" == iphonesimulator ]]; then
   exit 0
 fi
 xcrun lipo "$app/SharkOS" -verify_arch arm64
-ditto -c -k --keepParent "$stage/Payload" SharkOS-0.5.0-unsigned.ipa
-unzip -tq SharkOS-0.5.0-unsigned.ipa
-shasum -a 256 SharkOS-0.5.0-unsigned.ipa
+ditto -c -k --keepParent "$stage/Payload" SharkOS-0.5.1-unsigned.ipa
+unzip -tq SharkOS-0.5.1-unsigned.ipa
+shasum -a 256 SharkOS-0.5.1-unsigned.ipa

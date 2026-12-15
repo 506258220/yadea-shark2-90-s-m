@@ -13,6 +13,7 @@ struct Cluster {
     var trace: [CGPoint] = []
     var showTrace = false
     var theme = 0
+    var design: SharkDial = .sport
     var grid = false
     var scale = 1.0
     var shift = 0.0
@@ -47,7 +48,7 @@ struct Cluster {
         else if street != nil || guidance != nil || (showTrace && trace.count > 1) {
             face.navigation()
         } else {
-            face.dashboard()
+            face.renderDial()
         }
     }
 }

@@ -70,6 +70,12 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
     private var planID = UUID()
     @Published var casting = false
     @Published var file: URL?
+    @Published var design = SharkDial(rawValue:UserDefaults.standard.string(forKey:"shark.dial") ?? "") ?? .apex {
+        didSet {
+            UserDefaults.standard.set(design.rawValue,forKey:"shark.dial")
+            refresh()
+        }
+    }
     @Published var theme = 0 {
         didSet {
             UserDefaults.standard.set(theme,forKey:"sportsTheme")
@@ -136,13 +142,41 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
     #if targetEnvironment(simulator)
     private func captureSamples() {
         let root = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0]
-        var example = Cluster()
-        example.speed = 42
-        example.demo = true
-        example.peak = 52
-        example.battery = 81
-        example.distance = 21600
-        example.seconds = 1964
+        let example = SharkDial.sport.example()
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let sheet = UIGraphicsImageRenderer(size:CGSize(width:1968,height:1168),format:format).image { ctx in
+            UIColor(rgb:0x141b25).setFill()
+            ctx.fill(CGRect(x:0,y:0,width:1968,height:1168))
+            for (i,dial) in SharkDial.allCases.filter({$0 != .sport}).enumerated() {
+                let image = dial.example().render()
+                image.draw(at:CGPoint(x:16+(i%2)*976,y:16+(i/2)*384))
+                try? image.pngData()?.write(to:root.appendingPathComponent(dial.rawValue+".png"))
+            }
+        }
+        try? sheet.pngData()?.write(to:root.appendingPathComponent("Collection.png"))
+        var count = 0
+        for dial in SharkDial.allCases {
+            for theme in Cluster.colors.indices {
+                for state in 0...3 {
+                    autoreleasepool {
+                        var data = dial.example(theme:theme)
+                        if state == 0 { data.speed = nil; data.battery = nil; data.demo = false }
+                        if state == 1 { data.speed = 0; data.battery = 5 }
+                        if state == 3 { data.speed = 101; data.battery = 100; data.seconds = 37000; data.distance = 126543 }
+                        let image = data.render()
+                        precondition(image.size == CGSize(width:960,height:368))
+                        guard let jpeg = Projection.encode(image), !jpeg.isEmpty, jpeg.count <= 81920 else {
+                            fatalError("JPEG limit: \(dial) \(state) \(theme)")
+                        }
+                        count += 1
+                    }
+                }
+            }
+        }
+        precondition(count == 84)
+        try? Data(String(count).utf8).write(to:root.appendingPathComponent("DialChecks.txt"))
         for (name, image) in [("Sports",example.render()),("Waiting",Cluster().render())] {
             try? image.pngData()?.write(to:root.appendingPathComponent(name+".png"))
             try? Projection.encode(image)?.write(to:root.appendingPathComponent(name+".jpg"))
@@ -154,6 +188,7 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
         if previewing { return }
         var snapshot = cluster
         snapshot.theme = theme
+        snapshot.design = design
         snapshot.showTrace = showTrace
         snapshot.grid = grid
         snapshot.scale = scale

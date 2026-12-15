@@ -14,6 +14,8 @@ struct SharkApp: App {
                 if ProcessInfo.processInfo.arguments.contains("-receiver-preview") ||
                     ProcessInfo.processInfo.arguments.contains("-panel-preview") {
                     NavigationStack { CarPlayPanel(ride:ride) }
+                } else if ProcessInfo.processInfo.arguments.contains("-dial-preview") {
+                    NavigationStack { FaceSettings(ride:ride) }
                 } else {
                     Dashboard(ride:ride)
                 }
@@ -67,9 +69,7 @@ struct Dashboard: View {
                             Image(systemName:"gauge.with.needle").foregroundStyle(accent)
                             Text("表盘与演示").font(.subheadline.bold())
                             Spacer()
-                            ForEach(0..<3, id:\.self) { index in
-                                Circle().fill(Color(Cluster.colors[index])).frame(width:10,height:10)
-                            }
+                            Text(ride.design.title).font(.footnote.bold()).foregroundStyle(accent)
                             Image(systemName:"chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
                         }.padding(.horizontal,18).frame(minHeight:56)
                             .background(surface,in:RoundedRectangle(cornerRadius:18))
@@ -179,19 +179,58 @@ struct Dashboard: View {
 
 private struct FaceSettings: View {
     @ObservedObject var ride: Ride
+    @State private var thumbnails: [SharkDial:UIImage] = [:]
+
+    private func reload() {
+        thumbnails = Dictionary(uniqueKeysWithValues:SharkDial.allCases.map {
+            ($0,$0.example(theme:ride.theme).render())
+        })
+    }
+
+    private var gallery: some View {
+        LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:13) {
+            ForEach(SharkDial.allCases) { design in
+                let active = design == ride.design
+                Button {
+                    ride.design = design
+                } label: {
+                    VStack(spacing:7) {
+                        if let preview = thumbnails[design] {
+                            Image(uiImage:preview).resizable().scaledToFit()
+                                .clipShape(RoundedRectangle(cornerRadius:8))
+                        }
+                        HStack {
+                            Text(design.title).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.78)
+                            Spacer()
+                            Image(systemName:active ? "checkmark.circle.fill" : "circle")
+                                .foregroundColor(active ? Color(Cluster.colors[ride.theme]) : .secondary)
+                        }.padding(.horizontal,4)
+                    }.padding(6)
+                    .background(.white.opacity(active ? 0.09 : 0.035),in:RoundedRectangle(cornerRadius:13))
+                    .overlay(RoundedRectangle(cornerRadius:13)
+                        .stroke(active ? Color(Cluster.colors[ride.theme]) : .clear,lineWidth:1.5))
+                }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
+            }
+        }
+        .onAppear { reload() }
+        .onChange(of:ride.theme) { _ in reload() }
+    }
     var body: some View {
         VStack(spacing:0) {
             Image(uiImage:ride.frame).resizable().scaledToFit().frame(maxHeight:180).padding(.horizontal)
             List {
-                Section("仪表配色") {
-                    Picker("仪表配色",selection:$ride.theme) {
-                        Text("冰蓝竞速").tag(0)
+                Section {
+                    gallery
+                } header: { Text("表盘库 · 7 款") } footer: { Text("缩略图使用模拟数据。选择自动保存，导航和校准时优先显示对应画面。") }
+                Section("强调色") {
+                    Picker("强调色",selection:$ride.theme) {
+                        Text(ride.design == .sport || ride.design == .apex ? "冰蓝竞速" : "原生配色").tag(0)
                         Text("熔岩橙").tag(1)
                         Text("极光绿").tag(2)
                     }.pickerStyle(.segmented)
                 }
                 Section {
-                    Toggle("运动表盘演示",isOn:$ride.demo).disabled(ride.previewing)
+                    Toggle("车速演示",isOn:$ride.demo).disabled(ride.previewing)
                     if ride.demo {
                         Slider(value:$ride.mockSpeed,in:0...80,step:1)
                     }
