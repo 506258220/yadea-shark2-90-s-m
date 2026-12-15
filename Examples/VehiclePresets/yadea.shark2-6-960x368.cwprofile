@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "id": "yadea.shark2-6-960x368",
+  "revision": 1,
+  "name": "雅迪白鲨二代 6 寸 · 960×368",
+  "engine": "declared-jpeg-v1",
+  "address": "192.168.7.1",
+  "controlPort": 8888,
+  "videoPort": 8889,
+  "experimental": true,
+  "sourceCanvas": {
+    "width": 960,
+    "height": 368
+  },
+  "protocolRules": {
+    "version": 1,
+    "coalesceStartWrites": true,
+    "startTimeoutMilliseconds": 8000,
+    "start": [
+      {
+        "sendHex": "",
+        "sendTemplate": [
+          "hex:59443C000000101F00000008",
+          "u8:year",
+          "u8:month",
+          "u8:day",
+          "u8:hour",
+          "u8:minute",
+          "u8:second",
+          "hex:FFFF",
+          "u8:packetSum8@2",
+          "hex:4B4A"
+        ]
+      },
+      {
+        "sendHex": "59 44 3C 00 00 00 10 10 00 00 00 08 05 9A F0 FF 00 00 05 9A 91 4B 4A",
+        "reply": {
+          "bytes": 23,
+          "minimumBytes": true,
+          "prefixHex": "59 44",
+          "suffixHex": "4B 4A",
+          "match": [
+            {
+              "offset": 7,
+              "hex": "20"
+            }
+          ],
+          "lengthField": {
+            "headerBytes": 12,
+            "offset": 8,
+            "bytes": 4,
+            "bigEndian": true,
+            "adjustment": 3
+          }
+        }
+      }
+    ],
+    "heartbeat": {
+      "intervalMilliseconds": 1000,
+      "exchange": {
+        "sendHex": "",
+        "sendTemplate": [
+          "hex:59443C000000101F00000008",
+          "u8:year",
+          "u8:month",
+          "u8:day",
+          "u8:hour",
+          "u8:minute",
+          "u8:second",
+          "hex:FFFF",
+          "u8:packetSum8@2",
+          "hex:4B4A"
+        ]
+      }
+    },
+    "end": {
+      "sendHex": "59 44 3C 00 00 00 10 13 00 00 00 08 02 FF FF FF FF FF FF FF 62 4B 4A"
+    },
+    "output": {
+      "width": 800,
+      "height": 480,
+      "fps": 10
+    },
+    "displayReply": {
+      "step": 1,
+      "widthOffset": 12,
+      "heightOffset": 14,
+      "fpsOffset": 19,
+      "bigEndian": true
+    },
+    "initialSequence": 1,
+    "chunkBytes": 1434,
+    "frameLimit": 81920,
+    "packetHeader": [
+      "hex:59443C",
+      "u32be:chunkBytes+28",
+      "hex:12",
+      "u32be:chunkBytes+20",
+      "u16le:frameCRC16Modbus",
+      "u16be:chunkBytes",
+      "u32be:frame",
+      "u32be:frameBytes",
+      "u32be:offset",
+      "u32be:timestamp"
+    ],
+    "packetTrailer": [
+      "u8:packetSum8@2",
+      "hex:4B4A"
+    ]
+  }
+}

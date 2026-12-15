@@ -11,6 +11,9 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var recording = false
     @Published var background = false
     @Published var navigation = ""
+    @Published var searchKey = ""
+    @Published var searchText = ""
+    @Published var results: [Place] = []
     @Published var guiding = false
     @Published var streets = false {
         didSet { reloadMap() }

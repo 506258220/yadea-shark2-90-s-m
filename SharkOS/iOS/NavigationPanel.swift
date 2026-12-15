@@ -3,9 +3,9 @@ import SwiftUI
 
 struct NavigationPanel: View {
     @ObservedObject var ride: Ride
-    @State private var key = ""
-    @State private var keyword = ""
-    @State private var places: [Place] = []
+    @Binding var key: String
+    @Binding var keyword: String
+    @Binding var places: [Place]
     @State private var feedback = ""
     @State private var searchTask: Task<Void,Never>?
     @Environment(\.openURL) private var openURL
@@ -51,6 +51,7 @@ struct NavigationPanel: View {
         footer: {
             Text("手机搜索会切到高德，不投送高德画面。仪表引导需先记录 GPS，输入 Key 搜索，再点地点算路。搜索词、算路起终点、路线采样点和目的地区划会发送至高德。关闭自动重算后可停车重新选择目的地。")
         }
+        .onDisappear { searchTask?.cancel(); searchTask = nil }
     }
 
     private func resetSearch() {

@@ -1,8 +1,8 @@
 import AppKit
 
 // Draw the fin at each native icon scale without external assets.
-for scale in [2, 3] {
-    let side = 60 * scale
+for side in [120, 180, 1024] {
+    let scale = CGFloat(side) / 60
     let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side,
         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
@@ -19,6 +19,7 @@ for scale in [2, 3] {
     c.addLine(to: CGPoint(x: 26, y: 21))
     c.setFillColor(CGColor(red: 0.22, green: 0.96, blue: 0.80, alpha: 1))
     c.fillPath()
-    let url = URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent("Shark60@\(scale)x.png")
+    let file = side == 1024 ? "AppIcon.png" : "Shark60@\(side / 60)x.png"
+    let url = URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent(file)
     try bitmap.representation(using: .png, properties: [:])!.write(to: url)
 }

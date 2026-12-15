@@ -1161,7 +1161,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         mirrorRow.layer.cornerCurve = .continuous
         let mirrorTap = UITapGestureRecognizer(target: self, action: #selector(triggerYadeaMirrorPicker))
         mirrorRow.addGestureRecognizer(mirrorTap)
-        yadeaCard.addArrangedSubview(mirrorRow)
+        if Bundle.main.builtInPlugInsURL.map({ FileManager.default.fileExists(atPath:
+            $0.appendingPathComponent("TDSCarKitBroadcast.appex").path) }) == true {
+            yadeaCard.addArrangedSubview(mirrorRow)
+        }
         #endif
         stack.addArrangedSubview(yadeaCard)
 
@@ -3968,6 +3971,7 @@ extension ReceiverViewController {
     }
 
     private func checkForUpdates(manual: Bool = true) {
+        guard Bundle.main.object(forInfoDictionaryKey: "SharkEmbeddedReceiver") == nil else { return }
         guard UIApplication.shared.applicationState == .active, !checkingForUpdates else { return }
         if !manual {
             guard canAutomaticallyCheckUpdates, AppUpdatePolicy().shouldCheck() else { return }

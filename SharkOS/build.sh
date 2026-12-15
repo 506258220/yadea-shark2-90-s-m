@@ -4,41 +4,28 @@ cd "$(dirname "$0")/.."
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 app="$stage/Payload/SharkOS.app"
-mkdir -p "$app"
-python3 - "$app" <<'PY'
-import pathlib, plistlib, sys
-app = pathlib.Path(sys.argv[1])
-info = dict(CFBundleIdentifier="com.sharkos.rider.dash6", CFBundleDisplayName="SharkOS",
-            CFBundleExecutable="SharkOS", CFBundleName="SharkOS", CFBundleVersion="7",
-            UIBackgroundModes=["location","bluetooth-central","audio"],
-            UIApplicationSceneManifest=dict(UIApplicationSupportsMultipleScenes=False),
-            CFBundleIcons=dict(CFBundlePrimaryIcon=dict(CFBundleIconFiles=["Shark60"])),
-            CFBundleShortVersionString="0.4.0", CFBundlePackageType="APPL",
-            CFBundleInfoDictionaryVersion="6.0", CFBundleDevelopmentRegion="zh-Hans",
-            CFBundleSupportedPlatforms=["iPhoneOS"], MinimumOSVersion="16.0",
-            UIDeviceFamily=[1], LSRequiresIPhoneOS=True, UILaunchScreen={},
-            UISupportedInterfaceOrientations=["UIInterfaceOrientationPortrait",
-                "UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"],
-            NSLocalNetworkUsageDescription="连接已加入的雅迪仪表热点并发送自定义表盘。",
-            NSLocationWhenInUseUsageDescription="记录骑行轨迹、显示车速和路线。开启锁屏骑行时会在后台继续定位。",
-            NSBluetoothAlwaysUsageDescription="读取所选设备的标准电量或订阅雅迪状态通知。")
-(app / "Info.plist").write_bytes(plistlib.dumps(info))
-PY
-swift SharkOS/Icon.swift "$app"
+mkdir -p "$stage/Payload"
+swift SharkOS/Icon.swift "$stage"
+python3 SharkOS/prepare.py "$stage"
 sdk=iphoneos
-target=arm64-apple-ios16.0
+destination='generic/platform=iOS'
 if [[ "${1:-}" == simulator ]]; then
   sdk=iphonesimulator
-  target="$(uname -m)-apple-ios16.0-simulator"
-  plutil -replace CFBundleSupportedPlatforms.0 -string iPhoneSimulator "$app/Info.plist"
-  plutil -remove LSRequiresIPhoneOS "$app/Info.plist"
+  destination='generic/platform=iOS Simulator'
 fi
-xcrun --sdk "$sdk" swiftc -swift-version 5 -parse-as-library -O \
-  -target "$target" -sdk "$(xcrun --sdk "$sdk" --show-sdk-path)" \
-  -module-name SharkOS -Xlinker -rpath -Xlinker @executable_path/Frameworks \
-  Sources/TDSCarKitCore/{Binary,Localization}.swift \
-  App/{TailingSocket,TailingProtocol,TailingDisplayProfile,Zeeho62MediaSize,NinebotUDPSocket,YadeaProtocol,YadeaConnection,YadeaVehicleBLEProtocol}.swift \
-  SharkOS/iOS/*.swift -o "$app/SharkOS"
+if ! xcodebuild -quiet -project "$stage/project/TDSCarKit.xcodeproj" -scheme TDSCarKit \
+    -configuration Release -sdk "$sdk" -destination "$destination" \
+    -derivedDataPath "$stage/build" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build \
+    > "$stage/build.log" 2>&1; then
+  grep -i -E 'error:|undefined symbol|not found' "$stage/build.log" | head -50 || true
+  tail -25 "$stage/build.log" | cut -c1-300
+  exit 1
+fi
+ditto "$stage/build/Build/Products/Release-$sdk/SharkOS.app" "$app"
+cp Examples/VehiclePresets/yadea.shark2-6-960x368.cwprofile "$app/Shark2.cwprofile"
+test -x "$app/SharkOS"
+test ! -d "$app/PlugIns"
+test -z "$(find "$app" \( -iname '*.x963' -o -iname '*.p7b' -o -iname '*.cer' \) -print)"
 plutil -lint "$app/Info.plist"
 if [[ "$sdk" == iphonesimulator ]]; then
   codesign -s - --force "$app"
@@ -70,9 +57,15 @@ if [[ "$sdk" == iphonesimulator ]]; then
   sleep 35
   kill -0 "$pid"
   xcrun simctl io "$device" screenshot SharkOS-after-preview.png
+  xcrun simctl terminate "$device" com.sharkos.rider.dash6
+  launch="$(xcrun simctl launch --stderr="$stage/stderr.txt" "$device" com.sharkos.rider.dash6 -receiver-preview -AppleLanguages '(zh-Hans)')"
+  sleep 7
+  kill -0 "$(echo "$launch" | awk '{print $NF}')"
+  grep -q 'yadea.shark2-6-960x368' "$container/Library/Application Support/VehiclePresets/v1.json"
+  xcrun simctl io "$device" screenshot SharkOS-CarPlay.png
   exit 0
 fi
 xcrun lipo "$app/SharkOS" -verify_arch arm64
-ditto -c -k --keepParent "$stage/Payload" SharkOS-0.4.0-unsigned.ipa
-unzip -t SharkOS-0.4.0-unsigned.ipa
-shasum -a 256 SharkOS-0.4.0-unsigned.ipa
+ditto -c -k --keepParent "$stage/Payload" SharkOS-0.5.0-unsigned.ipa
+unzip -tq SharkOS-0.5.0-unsigned.ipa
+shasum -a 256 SharkOS-0.5.0-unsigned.ipa

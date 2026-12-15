@@ -34,10 +34,20 @@ enum AccessoryIdentityStore {
 
     static func importFromDocuments() throws -> AccessoryIdentity {
         let directory = try stagingDirectory()
+        defer { try? FileManager.default.removeItem(at: directory.appendingPathComponent("private.x963")) }
+        let identity = try importAuthorizedFolder(directory)
+        for name in ["certificate.p7b", "leaf.cer"] {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
+        }
+        try? FileManager.default.removeItem(at: directory)
+        return identity
+    }
+
+    /// Files selected through the document picker belong to the user. Leave them intact.
+    static func importAuthorizedFolder(_ directory: URL) throws -> AccessoryIdentity {
         let chainURL = directory.appendingPathComponent("certificate.p7b")
         let leafURL = directory.appendingPathComponent("leaf.cer")
         let keyURL = directory.appendingPathComponent("private.x963")
-        defer { try? FileManager.default.removeItem(at: keyURL) }
 
         let chain = try readBounded(chainURL)
         let leaf = try readBounded(leafURL)
@@ -49,11 +59,7 @@ enum AccessoryIdentityStore {
             try replacePrivateKey(keyData)
             try replaceData(chain, account: chainAccount)
             try replaceData(leaf, account: leafAccount)
-            let identity = try load()
-            try? FileManager.default.removeItem(at: chainURL)
-            try? FileManager.default.removeItem(at: leafURL)
-            try? FileManager.default.removeItem(at: directory)
-            return identity
+            return try load()
         } catch {
             deleteStoredIdentity()
             throw error
