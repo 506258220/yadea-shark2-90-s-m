@@ -9,26 +9,26 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var gps = "未开始记录"
     private var awaitingPermission = false
     @Published var recording = false
-    @Published var background = false
+    @Published var background = UserDefaults.standard.object(forKey:"ride.background") as? Bool ?? false { didSet { UserDefaults.standard.set(background,forKey:"ride.background") } }
     @Published var navigation = ""
     @Published var searchKey = ""
     @Published var searchText = ""
     @Published var results: [Place] = []
     @Published var guiding = false
-    @Published var streets = false {
-        didSet { reloadMap() }
+    @Published var streets = UserDefaults.standard.object(forKey:"ride.streets") as? Bool ?? false {
+        didSet { UserDefaults.standard.set(streets,forKey:"ride.streets"); reloadMap() }
     }
-    @Published var mapSpan = 750.0 {
-        didSet { reloadMap() }
+    @Published var mapSpan = UserDefaults.standard.object(forKey:"ride.mapSpan") as? Double ?? 750.0 {
+        didSet { UserDefaults.standard.set(mapSpan,forKey:"ride.mapSpan"); reloadMap() }
     }
-    @Published var autoPlan = false {
-        didSet {
+    @Published var autoPlan = UserDefaults.standard.object(forKey:"ride.autoPlan") as? Bool ?? false {
+        didSet { UserDefaults.standard.set(autoPlan,forKey:"ride.autoPlan")
             if !autoPlan { cancelRetry() }
             gate = ReplanGate()
         }
     }
-    @Published var spoken = true {
-        didSet {
+    @Published var spoken = UserDefaults.standard.object(forKey:"ride.spoken") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(spoken,forKey:"ride.spoken")
             if !spoken { voice.stop() }
             else { cues = VoiceCues() }
         }
@@ -76,10 +76,10 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
             if previewing { playExample() } else { refresh() }
         }
     }
-    @Published var showTrace = false { didSet { refresh() } }
+    @Published var showTrace = UserDefaults.standard.object(forKey:"ride.showTrace") as? Bool ?? false { didSet { UserDefaults.standard.set(showTrace,forKey:"ride.showTrace"); refresh() } }
     @Published var grid = false { didSet { refresh() } }
-    @Published var scale = 1.0 { didSet { refresh() } }
-    @Published var shift = 0.0 { didSet { refresh() } }
+    @Published var scale = UserDefaults.standard.object(forKey:"ride.scale") as? Double ?? 1.0 { didSet { UserDefaults.standard.set(scale,forKey:"ride.scale"); refresh() } }
+    @Published var shift = UserDefaults.standard.object(forKey:"ride.shift") as? Double ?? 0.0 { didSet { UserDefaults.standard.set(shift,forKey:"ride.shift"); refresh() } }
     @Published var demo = false { didSet { refresh() } }
     @Published var mockSpeed = 42.0 { didSet { refresh() } }
     let battery = Battery()
@@ -93,10 +93,157 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
     private var startTime: TimeInterval = 0
     private var csv = ""
     private var clock: Timer?
+    @Published var autoRetry = UserDefaults.standard.object(forKey:"ride.autoRetry") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(autoRetry,forKey:"ride.autoRetry"); refresh() }
+    }
+    @Published var target = UserDefaults.standard.object(forKey:"ride.target") as? String ?? "" {
+        didSet { UserDefaults.standard.set(target,forKey:"ride.target"); refresh() }
+    }
+    @Published var saveParking = UserDefaults.standard.object(forKey:"ride.saveParking") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(saveParking,forKey:"ride.saveParking"); refresh() }
+    }
+    @Published var syncVehicle = UserDefaults.standard.object(forKey:"ride.syncVehicle") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(syncVehicle,forKey:"ride.syncVehicle"); refresh() }
+    }
+    @Published var useVehicleSpeed = UserDefaults.standard.object(forKey:"ride.useVehicleSpeed") as? Bool ?? false {
+        didSet { UserDefaults.standard.set(useVehicleSpeed,forKey:"ride.useVehicleSpeed"); refresh() }
+    }
+    @Published var showRange = UserDefaults.standard.object(forKey:"ride.showRange") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showRange,forKey:"ride.showRange"); refresh() }
+    }
+    @Published var ambient = UserDefaults.standard.object(forKey:"ride.ambient") as? Int ?? 0 {
+        didSet { UserDefaults.standard.set(ambient,forKey:"ride.ambient"); refresh() }
+    }
+    @Published var intensity = UserDefaults.standard.object(forKey:"ride.intensity") as? Double ?? 1.0 {
+        didSet { UserDefaults.standard.set(intensity,forKey:"ride.intensity"); refresh() }
+    }
+    @Published var lowLevel = UserDefaults.standard.object(forKey:"ride.lowLevel") as? Int ?? 20 {
+        didSet { UserDefaults.standard.set(lowLevel,forKey:"ride.lowLevel"); refresh() }
+    }
+    @Published var speedWarning = UserDefaults.standard.object(forKey:"ride.speedWarning") as? Int ?? 0 {
+        didSet { UserDefaults.standard.set(speedWarning,forKey:"ride.speedWarning"); refresh() }
+    }
+    @Published var fenceEnabled = UserDefaults.standard.bool(forKey:"ride.fence") {
+        didSet {
+            UserDefaults.standard.set(fenceEnabled,forKey:"ride.fence")
+            outside = false
+            fenceStatus = "等待骑行定位"
+        }
+    }
+    @Published var fenceMeters = UserDefaults.standard.object(forKey:"ride.radius") as? Int ?? 500 {
+        didSet { UserDefaults.standard.set(fenceMeters,forKey:"ride.radius") }
+    }
+    @Published var fenceStatus = "等待骑行定位"
+    private var outside = false
+    @Published private(set) var wallpaper: UIImage?
+    func setWallpaper(_ image:UIImage?) {
+        let url = files.root.appendingPathComponent("wall.jpg")
+        do {
+            if let image, image.size.width > 0, image.size.height > 0 {
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1
+                format.opaque = true
+                let frame = UIGraphicsImageRenderer(size:CGSize(width:960,height:368),format:format).image { _ in
+                    let ratio = max(960/image.size.width,368/image.size.height)
+                    let w = image.size.width*ratio, h = image.size.height*ratio
+                    image.draw(in:CGRect(x:(960-w)/2,y:(368-h)/2,width:w,height:h))
+                }
+                guard let jpeg = frame.jpegData(compressionQuality:0.86) else { throw CocoaError(.fileWriteUnknown) }
+                try jpeg.write(to:url,options:.atomic)
+                wallpaper = frame
+            } else {
+                try FileManager.default.removeItem(at:url)
+                wallpaper = nil
+            }
+            refresh()
+        } catch { storageError = "无法保存壁纸设置" }
+    }
     private var observer: AnyCancellable?
+    @Published var storageError = ""
+    @Published private(set) var trips: [SharkTrip] = []
+    @Published private(set) var rider = RiderData()
+    @Published var receiverOpen = false
+    @Published var nowPlaying = "" { didSet { refresh() } }
+    let files = RideFiles()
+    private var trip: SharkTrip?
+    private var lastWrite = Date.distantPast
+    private var retryCast: DispatchWorkItem?
+    private var attempt = 0
+    private var originalTarget: String?
+    private var storageReady = false
+    private var lastAlert = Date.distantPast
+    private var lowAlerted = false
+    var estimate: Double? { SharkTrip.estimate(trips,soc:battery.value) }
+    var localIP: String? { YadeaMirrorNetwork.localIPv4Addresses(interface:"en0").first }
+    var endpoint: String? { SharkAddress.endpoint(local:localIP,manual:target) }
+    var lastParking: SharkParking? { rider.parking }
+
+    func changeRider(_ edit: (inout RiderData) -> Void) {
+        guard storageReady else { storageError = "本机记录不可用，请检查储存空间"; return }
+        var copy = rider
+        edit(&copy)
+        do {
+            try files.save(copy)
+            rider = copy
+        } catch { storageError = "保存失败，请检查可用空间" }
+    }
+
+    func deleteTrip(_ entry:SharkTrip) {
+        do {
+            try files.remove(entry)
+            trips.removeAll { $0.id == entry.id }
+            if file == files.csv(entry) { file = nil }
+            refresh()
+        } catch { storageError = "行程未能删除" }
+    }
+
+    @discardableResult
+    private func checkpoint(final: Bool = false) -> Bool {
+        guard var item = trip, lastFix != nil else { return false }
+        item.seconds = cluster.seconds
+        item.meters = cluster.distance
+        item.peak = cluster.peak
+        item.finalSOC = syncVehicle ? battery.value : nil
+        item.finished = final
+        do {
+            try files.checkpoint(item,pending:&csv)
+            lastWrite = Date()
+            if final {
+                trips.insert(item,at:0)
+                file = files.csv(item)
+                trip = nil
+            }
+            return true
+        } catch {
+            storageError = "轨迹写入失败，请检查储存空间"
+            return false
+        }
+    }
+
+    func quickRoute(_ place:Place) {
+        guard !searchKey.isEmpty else { navigation = "请先填写高德 Web 服务 Key"; return }
+        if !recording {
+            queuedPlace = place
+            begin()
+            if !recording && !awaitingPermission { queuedPlace = nil; navigation = gps }
+            else { navigation = "等待定位后前往 " + place.title }
+        } else if current == nil {
+            queuedPlace = place
+            navigation = "等待定位后前往 " + place.title
+        } else { plan(place,key:searchKey) }
+    }
+    @Published var queuedPlace: Place?
 
     override init() {
         super.init()
+        do {
+            try files.prepare()
+            wallpaper = UIImage(contentsOfFile:files.root.appendingPathComponent("wall.jpg").path)
+            trips = try files.history()
+            rider = try files.load()
+            storageReady = true
+        } catch { storageError = "无法载入部分本机记录" }
+        searchKey = SharkKey.load() ?? ""
         theme = max(0,min(Cluster.colors.count-1,UserDefaults.standard.integer(forKey:"sportsTheme")))
         location.delegate = self
         location.activityType = .fitness
@@ -105,7 +252,7 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
         voice.problem = { [weak self] error in self?.voiceError = error }
         observer = battery.$value.sink { [weak self] n in
             self?.cluster.battery = n
-            self?.refresh()
+            DispatchQueue.main.async { [weak self] in self?.refresh() }
         }
         clock = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             guard let self else { return }
@@ -120,7 +267,7 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
                     self.loseFix()
                 }
             }
-            if self.recording || Calendar.current.component(.second, from: Date()) == 0 { self.refresh() }
+            if self.recording || self.battery.sample != nil || Calendar.current.component(.second, from: Date()) == 0 { self.refresh() }
         }
         #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-route-preview") {
@@ -154,6 +301,34 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
         if previewing { return }
         var snapshot = cluster
         snapshot.theme = theme
+        snapshot.intensity = intensity
+        snapshot.ambient = ambient
+        snapshot.song = nowPlaying
+        snapshot.wallpaper = wallpaper
+        if outside && fenceEnabled && recording { snapshot.warning = "超出围栏" }
+        snapshot.battery = syncVehicle ? battery.value : nil
+        if syncVehicle && showRange {
+            snapshot.range = battery.sample?.remainingMileageKm ?? estimate
+            snapshot.estimated = battery.sample?.remainingMileageKm == nil
+        }
+        if syncVehicle && useVehicleSpeed, let speed = battery.vehicleSpeed {
+            snapshot.speed = speed
+            snapshot.vehicleSpeed = true
+        }
+        if let level = snapshot.battery, lowLevel > 0 && level <= lowLevel {
+            snapshot.warning = "电量偏低"
+            if spoken && !lowAlerted && !receiverOpen && !demo {
+                voice.say("车辆电量偏低")
+                lowAlerted = true
+            }
+        } else { lowAlerted = false }
+        if speedWarning > 0, let speed = snapshot.speed, speed > Double(speedWarning) {
+            snapshot.warning = "注意车速"
+            if spoken && !receiverOpen && !demo && Date().timeIntervalSince(lastAlert) > 60 {
+                lastAlert = Date()
+                voice.say("请注意车速")
+            }
+        }
         snapshot.showTrace = showTrace
         snapshot.grid = grid
         snapshot.scale = scale
@@ -167,6 +342,8 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
         }
         if demo && !casting && !recording {
             snapshot.demo = true
+            snapshot.warning = nil
+            snapshot.range = nil
             snapshot.showTrace = false
             snapshot.speed = mockSpeed
             snapshot.peak = max(52,mockSpeed)
@@ -185,6 +362,11 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     func becameActive() {
+        if casting && !connected && retryCast != nil && autoRetry {
+            retryCast?.cancel()
+            startProjection()
+        }
+        UIApplication.shared.isIdleTimerDisabled = recording || casting || receiverOpen
         if let start = startedBackground {
             let elapsed = Int(ProcessInfo.processInfo.systemUptime-start)
             note("返回前台，后台 \(elapsed) 秒，收到 \(bgFixes) 次定位")
@@ -237,6 +419,8 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
         if spoken, let prompt = cues.next(guide) { voice.say(t == 0 ? "模拟导航。"+prompt : prompt) }
         var snapshot = Cluster()
         snapshot.theme = theme
+        snapshot.intensity = intensity
+        snapshot.ambient = ambient
         snapshot.demo = true
         snapshot.seconds = t
         snapshot.speed = guide.arrived ? 0 : 40
@@ -260,25 +444,57 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
         casting = true
         UIApplication.shared.isIdleTimerDisabled = true
         status = "正在连接雅迪仪表…"
+        originalTarget = nil
+        attempt = 0
+        startProjection()
+    }
+
+    private func startProjection() {
+        guard casting else { return }
+        retryCast = nil
+        guard let ip = localIP, let address = endpoint, originalTarget == nil || originalTarget == address else {
+            failedProjection("请连接仪表热点，检查地址是否与 Wi-Fi 同网段")
+            return
+        }
+        originalTarget = address
+        status = attempt == 0 ? "正在连接雅迪仪表…" : "正在重连 · \(attempt)/5"
         let session = Projection()
         projection = session
-        session.start(ready: { [weak self, weak session] display in
+        session.start(local:ip,target:address,ready: { [weak self, weak session] display in
             guard let self, let session, self.projection === session else { return }
             self.cluster.width = display.width
             self.cluster.height = display.height
             self.connected = true
+            self.attempt = 0
             self.status = "投屏中 · \(display.width)×\(display.height) · 上限 \(min(display.fps,10)) FPS"
             self.note(self.status)
             self.refresh()
         }, failed: { [weak self, weak session] message in
             guard let self, let session, self.projection === session else { return }
-            self.disconnect()
-            self.note("仪表连接失败或中断")
-            self.status = message
+            self.failedProjection(message)
         })
     }
 
+    private func failedProjection(_ reason: String) {
+        projection = nil
+        connected = false
+        note("投屏中断或未连接")
+        guard autoRetry, casting, attempt < 5 else {
+            disconnect()
+            status = reason
+            return
+        }
+        let delay = [2,4,8,12,16][attempt]
+        attempt += 1
+        status = "\(reason) · \(delay) 秒后重试 \(attempt)/5"
+        let work = DispatchWorkItem { [weak self] in self?.startProjection() }
+        retryCast = work
+        DispatchQueue.main.asyncAfter(deadline:.now() + .seconds(delay),execute:work)
+    }
+
     func disconnect() {
+        retryCast?.cancel()
+        retryCast = nil
         if casting { note("停止投屏") }
         projection?.stop()
         projection = nil
@@ -302,15 +518,21 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
             return
         }
         demo = false
+        grid = false
         cluster.trace = []
         cluster.peak = 0
         cluster.distance = 0
         cluster.seconds = 0
         previous = nil
         origin = nil
+        outside = false
+        fenceStatus = "等待骑行定位"
         lastFix = nil
         current = nil
-        csv = "unix_time,latitude,longitude,accuracy_m,speed_kmh,distance_m\n"
+        csv = ""
+        file = nil
+        lastWrite = .distantPast
+        trip = SharkTrip(initialSOC:syncVehicle ? battery.value : nil)
         startTime = ProcessInfo.processInfo.systemUptime
         recording = true
         note(background ? "开始 GPS 记录，允许后台" : "开始 GPS 记录，仅前台")
@@ -335,7 +557,11 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     func finish() {
         awaitingPermission = false
+        queuedPlace = nil
         guard recording else { return }
+        if saveParking, let current, let lastFix, abs(lastFix.timeIntervalSinceNow) < 10 {
+            changeRider { $0.parking = SharkParking(point:current,date:lastFix,accuracy:accuracy) }
+        }
         location.stopUpdatingLocation()
         location.allowsBackgroundLocationUpdates = false
         streetMap.cancel()
@@ -343,23 +569,21 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
         current = nil
         endRoute()
         recording = false
+        fenceStatus = "等待骑行定位"
         note("结束 GPS 记录")
         UIApplication.shared.isIdleTimerDisabled = casting
         cluster.speed = nil
         gps = "本次没有有效定位"
         if lastFix != nil {
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("SharkOS-\(Int(Date().timeIntervalSince1970)).csv")
-            do {
-                try csv.write(to: url, atomically: true, encoding: .utf8)
-                file = url
-                gps = "记录结束，请及时导出最近一次轨迹"
-            } catch { gps = "轨迹保存失败" }
+            gps = checkpoint(final:true) ? "已存入骑行历史" : "轨迹保存失败"
         }
         refresh()
     }
 
     func enteredBackground() {
         stopPreview()
+        if recording { checkpoint() }
+        if receiverOpen && !recording { return }
         streetMap.cancel(clear:false)
         if background && recording {
             startedBackground = ProcessInfo.processInfo.systemUptime
@@ -373,6 +597,7 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     func endRoute() {
+        queuedPlace = nil
         cancelRetry()
         weatherTask?.cancel()
         weatherTask = nil
@@ -515,6 +740,10 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
             if startedBackground != nil { bgFixes += 1 }
             current = Geo(fix.coordinate.longitude,fix.coordinate.latitude)
             accuracy = fix.horizontalAccuracy
+            if let place = queuedPlace {
+                queuedPlace = nil
+                plan(place,key:searchKey)
+            }
             updateGuide()
             gps = "GPS 精度 ±\(Int(fix.horizontalAccuracy)) m"
             cluster.speed = (0...50).contains(fix.speed) ? fix.speed*3.6 : nil
@@ -529,8 +758,17 @@ final class Ride: NSObject, ObservableObject, CLLocationManagerDelegate {
                 cluster.trace.append(CGPoint(x: x*111320, y: (base.latitude-fix.coordinate.latitude)*111320))
                 if cluster.trace.count > 3000 { cluster.trace.removeFirst(500) }
             }
+            if fenceEnabled, let origin {
+                let radius = fix.distance(from:origin)
+                if radius > Double(fenceMeters)+fix.horizontalAccuracy && !outside {
+                    outside = true
+                    if spoken && !receiverOpen { voice.say("已离开骑行围栏") }
+                } else if radius < Double(fenceMeters)-fix.horizontalAccuracy { outside = false }
+                fenceStatus = "距起点 \(Int(radius)) 米 · " + (outside ? "围栏外" : "围栏内")
+            }
             let speed = cluster.speed.map { String(format: "%.2f", $0) } ?? ""
             csv += "\(fix.timestamp.timeIntervalSince1970),\(fix.coordinate.latitude),\(fix.coordinate.longitude),\(fix.horizontalAccuracy),\(speed),\(cluster.distance)\n"
+            if Date().timeIntervalSince(lastWrite) >= 5 { checkpoint() }
         }
         refresh()
     }

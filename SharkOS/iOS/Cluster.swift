@@ -3,6 +3,14 @@ import UIKit
 
 struct Cluster {
     var speed: Double?
+    var range: Double?
+    var estimated = false
+    var vehicleSpeed = false
+    var warning: String?
+    var intensity = 1.0
+    var ambient = 0
+    var song = ""
+    var wallpaper: UIImage?
     var peak = 0.0
     var distance = 0.0
     var seconds = 0
@@ -38,6 +46,13 @@ struct Cluster {
             c.translateBy(x: (size.width - 960*k)/2, y: (size.height - 368*k)/2 + CGFloat(shift))
             c.scaleBy(x: k, y: k)
             draw(c)
+            let hour = Calendar.current.component(.hour,from:Date())
+            let night = ambient == 2 || (ambient == 0 && !(7..<19).contains(hour))
+            if !grid {
+                let opacity = 1 - max(0.45,min(1,intensity)) * (night ? 0.73 : 1)
+                c.setFillColor(UIColor.black.withAlphaComponent(CGFloat(opacity)).cgColor)
+                c.fill(CGRect(x:0,y:0,width:960,height:368))
+            }
         }
     }
 

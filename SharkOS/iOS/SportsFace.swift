@@ -155,6 +155,7 @@ struct SportsFace {
     func dashboard() {
         ink.setFill()
         c.fill(CGRect(x:0,y:0,width:960,height:368))
+        cluster.wallpaper?.draw(in:CGRect(x:0,y:0,width:960,height:368),blendMode:.normal,alpha:0.34)
         wing(right:false)
         wing(right:true)
         dial(x:480,y:220,radius:203,compact:false)
@@ -177,7 +178,7 @@ struct SportsFace {
         type(time,31,290,41,white,.bold,slant:true,limit:176)
 
         glyph("bolt.fill",752,110,ice)
-        type("蓝牙电量",772,110,19,sub)
+        type(cluster.demo ? "模拟电量" : "车辆电量",772,110,19,sub)
         type(cluster.battery.map(String.init) ?? "--",741,153,44,white,.heavy,slant:true)
         if cluster.battery != nil { type("%",841,160,21,ice) }
         for i in 0..<16 {
@@ -188,11 +189,14 @@ struct SportsFace {
                     lit ? accent : rule)
         }
         glyph("speedometer",752,241,ice)
-        type("最高车速",772,241,19,sub)
-        type(String(format:"%.0f",cluster.peak),752,290,42,white,.heavy,slant:true,limit:90)
-        type("km/h",854,296,19,ice,.bold,slant:true)
-        let status = cluster.demo ? "模拟车速" : cluster.speed == nil ? "等待定位" : "GPS 定位"
-        let color = cluster.demo || cluster.speed == nil ? hot : ice
+        let range = cluster.range
+        type(range == nil ? "最高车速" : cluster.estimated ? "历史估算" : "剩余里程",772,241,19,sub)
+        type(String(format:"%.0f",range ?? cluster.peak),752,290,42,white,.heavy,slant:true,limit:90)
+        type(range == nil ? "km/h" : "km",854,296,19,ice,.bold,slant:true)
+        if !cluster.song.isEmpty { type(cluster.song,28,341,17,sub,.semibold,limit:230) }
+        let source = cluster.vehicleSpeed ? "车辆车速" : cluster.speed == nil ? "等待定位" : "GPS 定位"
+        let status = cluster.demo ? "模拟车速" : (cluster.warning ?? source)
+        let color = cluster.demo || cluster.warning != nil || cluster.speed == nil ? hot : ice
         type(status,480,338,18,color,.semibold,.middle)
         for sign: CGFloat in [-1,1] {
             let a = CGPoint(x:480+sign*73,y:338)
@@ -229,6 +233,8 @@ struct SportsFace {
             options:[.usesLineFragmentOrigin,.truncatesLastVisibleLine],attributes:attrs,context:nil)
         if cluster.demo {
             type("模拟导航",20,345,17,hot)
+        } else if let warning = cluster.warning {
+            type(warning,20,345,18,hot)
         } else if let weather = cluster.weather {
             type("目的地 " + weather,20,345,17,sub,.semibold,limit:145)
         } else {

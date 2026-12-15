@@ -69,9 +69,17 @@ if [[ "$sdk" == iphonesimulator ]]; then
   kill -0 "$(echo "$launch" | awk '{print $NF}')"
   grep -q 'yadea.shark2-6-960x368' "$container/Library/Application Support/VehiclePresets/v1.json"
   xcrun simctl io "$device" screenshot SharkOS-CarPlay.png
+  for screen in Vehicle History; do
+    xcrun simctl terminate "$device" com.sharkos.rider.dash6
+    arg="$(echo "$screen" | tr '[:upper:]' '[:lower:]')"
+    launch="$(xcrun simctl launch "$device" com.sharkos.rider.dash6 "-$arg-preview" -AppleLanguages '(zh-Hans)')"
+    sleep 4
+    kill -0 "$(echo "$launch" | awk '{print $NF}')"
+    xcrun simctl io "$device" screenshot "SharkOS-$screen.png"
+  done
   exit 0
 fi
 xcrun lipo "$app/SharkOS" -verify_arch arm64
-ditto -c -k --keepParent "$stage/Payload" SharkOS-0.5.0-unsigned.ipa
-unzip -tq SharkOS-0.5.0-unsigned.ipa
-shasum -a 256 SharkOS-0.5.0-unsigned.ipa
+ditto -c -k --keepParent "$stage/Payload" SharkOS-1.0.0-unsigned.ipa
+unzip -tq SharkOS-1.0.0-unsigned.ipa
+shasum -a 256 SharkOS-1.0.0-unsigned.ipa
